@@ -5,11 +5,12 @@ extends Node3D
 enum State { START, PLAYING, OVER }
 
 const FLAVORS := ["치즈 덫이 딱!", "인간의 큰 손이…", "끈끈이에 발 묶임", "설거지하다 들켰다"]
-## Spawn inside tiny nest (SW corner of kitchen)
-const PLAYER_SPAWN := Vector3(-7.35, 0.36, -5.25)
+## Spawn in nest bedroom (annex west of human kitchen)
+const PLAYER_SPAWN := Vector3(-10.3, 0.36, -5.0)
 const SINK_POS := Vector3(-3.2, 0.0, -4.2)
-const SINK_RADIUS := 1.35
-const HOLE_POS := Vector3(-6.55, 0.42, -5.2)
+const SINK_RADIUS := 1.55
+const HOLE_POS := Vector3(-8.0, 0.42, -5.2) ## arched doorway nest ↔ human kitchen
+const NEST_MIRROR_POS := Vector3(-10.85, 0.45, -5.0)
 
 @onready var world: Node3D = $World
 @onready var ui: CanvasLayer = $UI
@@ -33,6 +34,9 @@ var mat_plaster: StandardMaterial3D
 var mat_tile: StandardMaterial3D
 var mat_rug: StandardMaterial3D
 var mat_steel: StandardMaterial3D
+var mirror_viewport: SubViewport
+var mirror_cam: Camera3D
+var _grab_pending_hurt := false
 
 ## Scatter zones (room centers / extents) for dish spawns — away from sink
 var dish_zones: Array[Dictionary] = []
@@ -134,12 +138,12 @@ func _build_lights() -> void:
 		lamp.position = p
 		world.add_child(lamp)
 
-	# Tiny nest warm bulb
+	# Nest annex warm bulb (near arched doorway)
 	var nest_lamp := OmniLight3D.new()
 	nest_lamp.light_color = Color(1.0, 0.8, 0.5)
-	nest_lamp.light_energy = 0.9
-	nest_lamp.omni_range = 2.2
-	nest_lamp.position = Vector3(-7.55, 0.7, -5.35)
+	nest_lamp.light_energy = 0.85
+	nest_lamp.omni_range = 3.0
+	nest_lamp.position = Vector3(-9.2, 0.75, -5.2)
 	world.add_child(nest_lamp)
 
 
@@ -162,11 +166,14 @@ func _build_human_house() -> void:
 	# Ceiling
 	_box(Vector3(16.2, 0.15, 12.2), Vector3(0, 2.85, 0), mat_white_wood, null, false)
 
-	# Outer walls
+	# Outer walls — west wall split to leave nest arched doorway clear
 	_box(Vector3(16.2, 2.9, 0.25), Vector3(0, 1.4, 6.1), mat_white_wood) # north
 	_box(Vector3(16.2, 2.9, 0.25), Vector3(0, 1.4, -6.1), mat_white_wood) # south
 	_box(Vector3(0.25, 2.9, 12.2), Vector3(8.1, 1.4, 0), mat_white_wood) # east
-	_box(Vector3(0.25, 2.9, 12.2), Vector3(-8.1, 1.4, 0), mat_white_wood) # west (solid outer)
+	# West wall with gap around HOLE_POS (z ≈ -5.2, open ~0.9m for arch)
+	_box(Vector3(0.25, 2.9, 10.4), Vector3(-8.1, 1.4, 0.9), mat_white_wood) # z -4.3..6.1
+	_box(Vector3(0.25, 2.9, 0.55), Vector3(-8.1, 1.4, -5.95), mat_white_wood) # z -6.225..-5.675
+	_box(Vector3(0.25, 1.85, 1.05), Vector3(-8.1, 2.0, -5.2), mat_white_wood) # lintel over arch
 
 	# Interior partitions
 	# Kitchen | Living (x=0, z -6..-1) with doorway
@@ -233,82 +240,121 @@ func _build_human_house() -> void:
 	]
 
 
-## Tiny nest cavity + rat-scale kitchenette / mirror. ONE architectural arched doorway east.
+## Multi-room rat nest annex west of human kitchen: Living / Kitchen / Bedroom + ONE arched hole.
 func _build_tiny_nest() -> void:
 	var nest := Node3D.new()
 	nest.name = "RatNest"
 	world.add_child(nest)
 
-	# Chamber shell (~1.35 × 1.2 × 0.85) — east face is the arch only
-	_box(Vector3(1.35, 0.05, 1.2), Vector3(-7.35, 0.025, -5.3), mat_oak, nest)
-	_box(Vector3(1.35, 0.05, 1.2), Vector3(-7.35, 0.85, -5.3), mat_white_wood, nest)
-	_box(Vector3(0.07, 0.8, 1.2), Vector3(-8.0, 0.42, -5.3), mat_white_wood, nest)
-	_box(Vector3(1.35, 0.8, 0.07), Vector3(-7.35, 0.42, -4.72), mat_white_wood, nest)
-	_box(Vector3(1.35, 0.8, 0.07), Vector3(-7.35, 0.42, -5.88), mat_white_wood, nest)
-	_box(Vector3(0.4, 0.03, 0.3), Vector3(-7.6, 0.06, -5.5), mat_rug, nest, false)
+	# Footprint ≈ x -11.2..-8.15, z -7.0..-4.3, ceil 0.95
+	# Floors
+	_box(Vector3(3.1, 0.05, 2.75), Vector3(-9.7, 0.025, -5.65), mat_oak, nest)
+	_box(Vector3(3.15, 0.05, 2.8), Vector3(-9.7, 0.95, -5.65), mat_white_wood, nest) # ceil
+	# Outer shell
+	_box(Vector3(0.08, 0.95, 2.8), Vector3(-11.25, 0.48, -5.65), mat_white_wood, nest) # west
+	_box(Vector3(3.2, 0.95, 0.08), Vector3(-9.7, 0.48, -7.05), mat_white_wood, nest) # south
+	_box(Vector3(3.2, 0.95, 0.08), Vector3(-9.7, 0.48, -4.25), mat_white_wood, nest) # north
+	# East face against house — opening only at arch (jambs handled by arch)
+	_box(Vector3(0.08, 0.95, 0.85), Vector3(-8.15, 0.48, -4.55), mat_white_wood, nest)
+	_box(Vector3(0.08, 0.95, 0.85), Vector3(-8.15, 0.48, -6.75), mat_white_wood, nest)
+	_box(Vector3(0.08, 0.35, 1.15), Vector3(-8.15, 0.78, -5.2), mat_white_wood, nest) # east lintel
+
+	# Interior partitions — Living | Kitchen | Bedroom
+	# Living (west): x -11.2..-9.7 · Kitchen (east-south): -9.7..-8.2, z -7.0..-5.5 · Bedroom (east-north): -9.7..-8.2, z -5.5..-4.3
+	_box(Vector3(0.07, 0.9, 1.0), Vector3(-9.7, 0.45, -6.5), mat_plaster, nest) # living/kitchen wall south
+	_box(Vector3(0.07, 0.9, 0.7), Vector3(-9.7, 0.45, -4.7), mat_plaster, nest) # living/bedroom wall north
+	_box(Vector3(0.07, 0.35, 0.55), Vector3(-9.7, 0.78, -5.5), mat_plaster, nest) # doorway lintel living↔east
+	_box(Vector3(1.2, 0.9, 0.07), Vector3(-8.9, 0.45, -5.5), mat_plaster, nest) # kitchen | bedroom
+	_box(Vector3(0.45, 0.35, 0.07), Vector3(-9.55, 0.78, -5.5), mat_plaster, nest) # door lintel kit↔bed
+
+	# Rugs / room cues
+	_box(Vector3(1.1, 0.02, 1.4), Vector3(-10.45, 0.06, -5.7), mat_rug, nest, false) # living rug
+	_box(Vector3(0.7, 0.02, 0.5), Vector3(-8.9, 0.06, -4.8), mat_rug, nest, false) # bedroom rug
 
 	_add_arched_entrance(HOLE_POS, nest)
 	_build_nest_furnishings(nest)
+	_build_nest_mirror(nest)
 
-	var spot := SpotLight3D.new()
-	spot.light_color = Color(1.0, 0.94, 0.86)
-	spot.light_energy = 1.15
-	spot.spot_range = 3.5
-	spot.spot_angle = 40.0
-	spot.position = Vector3(-7.35, 0.78, -5.3)
-	spot.rotation_degrees = Vector3(-80, 0, 0)
-	nest.add_child(spot)
+	for lamp_pos in [Vector3(-10.4, 0.85, -5.7), Vector3(-8.9, 0.85, -6.3), Vector3(-8.9, 0.85, -4.8)]:
+		var lamp := OmniLight3D.new()
+		lamp.light_color = Color(1.0, 0.92, 0.8)
+		lamp.light_energy = 0.7
+		lamp.omni_range = 2.4
+		lamp.position = lamp_pos
+		nest.add_child(lamp)
 
 
-## Rat-scale mirror (west wall) + mini kitchen with sink (north wall). Nest stays tiny.
+## Rat-scale kitchenette in nest Kitchen room + bedroom cushion.
 func _build_nest_furnishings(nest: Node) -> void:
-	# --- Mirror on west wall ---
-	_box(Vector3(0.04, 0.28, 0.22), Vector3(-7.92, 0.48, -5.15), mat_beam, nest, false)
-	var glass := MeshInstance3D.new()
-	glass.mesh = BoxMesh.new()
-	(glass.mesh as BoxMesh).size = Vector3(0.02, 0.24, 0.18)
-	var mirror_mat := StandardMaterial3D.new()
-	mirror_mat.albedo_color = Color(0.72, 0.82, 0.9)
-	mirror_mat.metallic = 0.95
-	mirror_mat.roughness = 0.08
-	mirror_mat.emission_enabled = true
-	mirror_mat.emission = Color(0.35, 0.42, 0.5)
-	mirror_mat.emission_energy_multiplier = 0.25
-	glass.material_override = mirror_mat
-	glass.position = Vector3(-7.90, 0.48, -5.15)
-	nest.add_child(glass)
-	_box(Vector3(0.03, 0.3, 0.03), Vector3(-7.92, 0.48, -5.04), mat_beam, nest, false)
-	_box(Vector3(0.03, 0.3, 0.03), Vector3(-7.92, 0.48, -5.26), mat_beam, nest, false)
-
-	# --- Mini kitchen cabinet + counter (north wall, away from arch) ---
-	_box(Vector3(0.55, 0.22, 0.28), Vector3(-7.55, 0.14, -4.88), mat_beam, nest) # cabinet body
-	_box(Vector3(0.58, 0.03, 0.3), Vector3(-7.55, 0.27, -4.88), mat_tile, nest, false) # countertop
-	# cabinet door seam
-	_box(Vector3(0.02, 0.14, 0.22), Vector3(-7.55, 0.14, -4.74), mat_white_wood, nest, false)
-
-	# Rat-scale sink basin + faucet
+	# Kitchen counter along south wall of nest kitchen
+	_box(Vector3(1.0, 0.28, 0.32), Vector3(-8.85, 0.16, -6.75), mat_beam, nest)
+	_box(Vector3(1.05, 0.03, 0.34), Vector3(-8.85, 0.31, -6.75), mat_tile, nest, false)
 	var basin := MeshInstance3D.new()
 	basin.mesh = BoxMesh.new()
-	(basin.mesh as BoxMesh).size = Vector3(0.22, 0.06, 0.16)
+	(basin.mesh as BoxMesh).size = Vector3(0.28, 0.07, 0.2)
 	basin.material_override = mat_steel
-	basin.position = Vector3(-7.45, 0.30, -4.88)
+	basin.position = Vector3(-8.7, 0.35, -6.75)
 	nest.add_child(basin)
-	var basin_in := MeshInstance3D.new()
-	basin_in.mesh = BoxMesh.new()
-	(basin_in.mesh as BoxMesh).size = Vector3(0.18, 0.04, 0.12)
 	var water := StandardMaterial3D.new()
 	water.albedo_color = Color(0.45, 0.65, 0.75, 0.55)
 	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	water.roughness = 0.15
-	water.metallic = 0.2
+	var basin_in := MeshInstance3D.new()
+	basin_in.mesh = BoxMesh.new()
+	(basin_in.mesh as BoxMesh).size = Vector3(0.22, 0.04, 0.14)
 	basin_in.material_override = water
-	basin_in.position = Vector3(-7.45, 0.31, -4.88)
+	basin_in.position = Vector3(-8.7, 0.36, -6.75)
 	nest.add_child(basin_in)
-	# faucet
-	_box(Vector3(0.025, 0.12, 0.025), Vector3(-7.38, 0.36, -4.95), mat_steel, nest, false)
-	_box(Vector3(0.08, 0.025, 0.025), Vector3(-7.42, 0.41, -4.95), mat_steel, nest, false)
-	# tiny soap dish
-	_box(Vector3(0.08, 0.02, 0.06), Vector3(-7.68, 0.29, -4.88), mat_tile, nest, false)
+	_box(Vector3(0.03, 0.14, 0.03), Vector3(-8.58, 0.42, -6.82), mat_steel, nest, false)
+	_box(Vector3(0.1, 0.03, 0.03), Vector3(-8.64, 0.48, -6.82), mat_steel, nest, false)
+	_box(Vector3(0.1, 0.025, 0.07), Vector3(-9.05, 0.33, -6.75), mat_tile, nest, false)
+	# Living: tiny sofa
+	_box(Vector3(0.7, 0.18, 0.35), Vector3(-10.5, 0.12, -6.5), mat_beam, nest)
+	_box(Vector3(0.7, 0.22, 0.08), Vector3(-10.5, 0.25, -6.65), mat_rug, nest, false)
+	# Bedroom: mattress
+	_box(Vector3(0.7, 0.1, 0.45), Vector3(-8.85, 0.1, -4.65), mat_rug, nest)
+
+
+## Real reflecting mirror via SubViewport + mirrored camera (shows the rat body).
+func _build_nest_mirror(nest: Node) -> void:
+	var frame_pos := NEST_MIRROR_POS
+	_box(Vector3(0.05, 0.42, 0.32), frame_pos + Vector3(-0.02, 0, 0), mat_beam, nest, false)
+	_box(Vector3(0.04, 0.44, 0.04), frame_pos + Vector3(-0.02, 0, 0.16), mat_beam, nest, false)
+	_box(Vector3(0.04, 0.44, 0.04), frame_pos + Vector3(-0.02, 0, -0.16), mat_beam, nest, false)
+
+	mirror_viewport = SubViewport.new()
+	mirror_viewport.name = "MirrorViewport"
+	mirror_viewport.size = Vector2i(512, 640)
+	mirror_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	mirror_viewport.transparent_bg = false
+	nest.add_child(mirror_viewport)
+
+	mirror_cam = Camera3D.new()
+	mirror_cam.fov = 60.0
+	mirror_cam.near = 0.05
+	mirror_cam.far = 40.0
+	mirror_cam.current = true # current inside its viewport
+	mirror_viewport.add_child(mirror_cam)
+
+	var glass := MeshInstance3D.new()
+	glass.name = "MirrorGlass"
+	glass.mesh = QuadMesh.new()
+	(glass.mesh as QuadMesh).size = Vector2(0.28, 0.38)
+	var mirror_mat := StandardMaterial3D.new()
+	mirror_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mirror_mat.albedo_texture = mirror_viewport.get_texture()
+	mirror_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	glass.material_override = mirror_mat
+	# Face into the nest (+X)
+	glass.position = frame_pos + Vector3(0.01, 0, 0)
+	glass.rotation.y = deg_to_rad(90)
+	nest.add_child(glass)
+
+	# Seed light so viewport isn't black before first frame
+	var fill := OmniLight3D.new()
+	fill.light_energy = 0.4
+	fill.omni_range = 2.0
+	fill.position = frame_pos + Vector3(0.4, 0.1, 0)
+	nest.add_child(fill)
 
 
 ## Architectural arched doorway. Visual CSG arch + collision that leaves a clear walk corridor.
@@ -519,6 +565,8 @@ func _spawn_human() -> void:
 	human.setup(player, hole_positions)
 	human.place_trap.connect(_on_place_trap)
 	human.grab_player.connect(_on_grab)
+	if human.has_signal("carry_rat_done"):
+		human.carry_rat_done.connect(_on_carry_done)
 	human.global_position = Vector3(2.0, 0, -2.0)
 
 
@@ -582,13 +630,15 @@ func _try_drop_at_sink() -> void:
 	if not near_sink:
 		ui.toast("싱크대 근처에서 내려놓기")
 		return
-	var drop := SINK_POS + Vector3(randf_range(-0.45, 0.45), 0.95, randf_range(-0.25, 0.25))
+	# Drop on/near countertop so hitscan from rat height can reach
+	var drop := SINK_POS + Vector3(randf_range(-0.35, 0.35), 1.02, randf_range(-0.2, 0.2))
 	if carried_dish.has_method("set_carried"):
 		carried_dish.set_carried(false, null)
 	if carried_dish.has_method("place_at_sink"):
 		carried_dish.place_at_sink(drop)
 	else:
 		carried_dish.global_position = drop
+		carried_dish.set("at_sink", true)
 	ui.toast("싱크대 배치 — 권총 꺼내 세척!")
 	ui.alert("싱크대에서만 권총 · 클릭/Space 사격")
 	carried_dish = null
@@ -643,15 +693,37 @@ func _on_trap_caught(_kind: int) -> void:
 
 
 func _on_grab() -> void:
-	_hurt("손이 잡았다!")
+	if state != State.PLAYING or player == null or human == null:
+		return
+	if player.captured or player.invuln > 0.0:
+		return
+	# Drop dish, start forced carry animation
+	if carried_dish and carried_dish.has_method("set_carried"):
+		carried_dish.set_carried(false, null)
+		carried_dish = null
+	var anchor: Node3D = human.get_carry_anchor() if human.has_method("get_carry_anchor") else human
+	player.begin_capture(anchor)
+	_grab_pending_hurt = true
+	ui.toast("잡혔다!")
+	ui.alert("인간이 쥐를 들어올린다…")
+
+
+func _on_carry_done() -> void:
+	if player and player.captured:
+		player.end_capture()
+	if _grab_pending_hurt:
+		_grab_pending_hurt = false
+		_hurt("손이 잡았다!")
+	if player and state == State.PLAYING and lives > 0:
+		player.global_position = PLAYER_SPAWN
+		player.set_playing(true)
 
 
 func _hurt(reason: String) -> void:
 	if state != State.PLAYING:
 		return
-	if player and player.invuln > 0.0:
+	if player and player.invuln > 0.0 and not _grab_pending_hurt:
 		return
-	# Drop carried dish on hurt
 	if carried_dish and carried_dish.has_method("set_carried"):
 		carried_dish.set_carried(false, null)
 		carried_dish = null
@@ -659,7 +731,7 @@ func _hurt(reason: String) -> void:
 	combo = 0
 	ui.set_lives(lives)
 	ui.toast(reason)
-	if player:
+	if player and not player.captured:
 		player.hurt_knockback()
 	if lives <= 0:
 		_game_over()
@@ -679,18 +751,23 @@ func _start_game() -> void:
 		c.queue_free()
 	for c in traps_root.get_children():
 		c.queue_free()
+	_grab_pending_hurt = false
 	if player:
+		if player.captured:
+			player.end_capture()
 		player.global_position = PLAYER_SPAWN
 		player.rotation = Vector3(0, deg_to_rad(90), 0) # face toward hole / house
 		if player.camera:
 			player.camera.current = true
 			player.camera.rotation.x = 0.0
 		player.stamina = player.STAMINA_MAX
-		player.set_playing(true) # deferred mouse capture inside
+		player.set_playing(true)
 		player.set_pistol_armed(false)
 	if human:
 		human.global_position = Vector3(2.0, 0, -2.0)
 		human.mode = 0
+		if human.has_method("_reset_pose"):
+			human._reset_pose()
 	_seed_dishes(9)
 
 
@@ -721,8 +798,30 @@ func _update_pistol_context() -> void:
 	ui.set_wash_hint(wash_active)
 
 
+func _update_mirror_camera() -> void:
+	if mirror_cam == null or player == null:
+		return
+	var plane_x: float = NEST_MIRROR_POS.x
+	# Reflect player eye across mirror plane (normal +X)
+	var eye := player.global_position + Vector3(0, 0.28, 0)
+	if player.camera:
+		eye = player.camera.global_position
+	var mirrored := Vector3(2.0 * plane_x - eye.x, eye.y, eye.z)
+	mirror_cam.global_position = mirrored
+	# Look toward nest interior (through the glass)
+	var look_at_pt := Vector3(plane_x + 0.55, eye.y, eye.z)
+	if player.camera:
+		# Match yaw reflection so the rat faces itself
+		var fwd: Vector3 = -player.camera.global_transform.basis.z
+		var refl_fwd := Vector3(-fwd.x, fwd.y, fwd.z)
+		look_at_pt = mirrored + refl_fwd
+	if mirrored.distance_to(look_at_pt) > 0.05:
+		mirror_cam.look_at(look_at_pt, Vector3.UP)
+
+
 func _process(delta: float) -> void:
-	if state == State.START and player:
+	_update_mirror_camera()
+	if state == State.START and player and not player.captured:
 		var t := Time.get_ticks_msec() * 0.001
 		player.global_position = PLAYER_SPAWN + Vector3(sin(t * 0.4) * 0.05, 0, 0)
 		player.rotation.y = deg_to_rad(90) + sin(t * 0.3) * 0.05
@@ -732,11 +831,10 @@ func _process(delta: float) -> void:
 		AudioFx.toggle_mute()
 	var unlocked := Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED
 	if player:
-		unlocked = unlocked or player.mouse_freed
+		unlocked = unlocked or player.mouse_freed or player.captured
 	ui.set_lock_hint(unlocked)
 	_update_pistol_context()
 
-	# Keep some dishes in house
 	dish_timer -= delta
 	if dishes_root.get_child_count() < 6 and dish_timer <= 0.0:
 		_spawn_dish_scattered()
