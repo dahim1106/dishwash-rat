@@ -6,10 +6,10 @@ signal interact
 signal died_request
 signal stamina_changed(value: float, maximum: float)
 
-const SPEED := 3.2
-const SPRINT_SPEED := 5.4
-const ACCEL := 18.0
-const FRICTION := 14.0
+const SPEED := 1.05 ## rat-scale walk
+const SPRINT_SPEED := 1.85 ## rat-scale sprint
+const ACCEL := 10.0
+const FRICTION := 12.0
 ## Radians per pixel — tuned for Godot 4.7 editor + exported window.
 const MOUSE_SENS := 0.0035
 const PITCH_MIN := -1.22173 ## ~-70 deg

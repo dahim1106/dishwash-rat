@@ -311,74 +311,68 @@ func _build_nest_furnishings(nest: Node) -> void:
 	_box(Vector3(0.08, 0.02, 0.06), Vector3(-7.68, 0.29, -4.88), mat_tile, nest, false)
 
 
-## Architectural arched doorway: wood frame + plaster surround, short tunnel, arch-matched collision.
-## Local space: +X toward kitchen. Opening sized for the rat (~0.55 W × ~0.62 H).
+## Architectural arched doorway. Visual CSG arch + collision that leaves a clear walk corridor.
+## Clear opening ~0.70 W × ~0.70 H (fits rat capsule). Tunnel along +X into kitchen.
 func _add_arched_entrance(origin: Vector3, parent: Node) -> void:
 	var g := Node3D.new()
 	g.name = "ArchedHole"
 	g.position = origin
 	parent.add_child(g)
 
-	var arch_r := 0.28 ## semicircle radius
-	var open_h := 0.34 ## rectangular shaft under spring line
-	var open_w := arch_r * 2.0
-	var wall_h := 0.88
-	var wall_w := 1.05
-	var depth := 0.55 ## short clean tunnel nest → kitchen
+	var arch_r := 0.35
+	var open_h := 0.36 ## shaft under spring line
+	var open_w := arch_r * 2.0 ## 0.70
+	var wall_h := 0.92
+	var wall_w := 1.15
+	var depth := 0.5
 
-	# Outer plaster surround (CSG) with full arch void through depth
+	# Visual only — never enable CSG collision (it was blocking the passage)
 	var surround := CSGCombiner3D.new()
 	surround.use_collision = false
 	var plaster_slab := CSGBox3D.new()
 	plaster_slab.size = Vector3(depth + 0.06, wall_h, wall_w)
 	plaster_slab.material = mat_plaster
 	surround.add_child(plaster_slab)
-	_csg_arch_void(surround, open_w, open_h, arch_r, depth + 0.12, Vector3(0, -wall_h * 0.5 + open_h * 0.5 + 0.04, 0))
+	_csg_arch_void(surround, open_w, open_h, arch_r, depth + 0.12, Vector3(0, -wall_h * 0.5 + open_h * 0.5 + 0.05, 0))
 	g.add_child(surround)
 
-	# Inner wood frame (slightly smaller, inset) — reads as trim
 	var frame := CSGCombiner3D.new()
 	frame.use_collision = false
-	frame.position = Vector3(0, 0, 0)
 	var wood_slab := CSGBox3D.new()
-	wood_slab.size = Vector3(depth * 0.85, wall_h - 0.1, wall_w - 0.12)
+	wood_slab.size = Vector3(depth * 0.85, wall_h - 0.1, wall_w - 0.14)
 	wood_slab.material = mat_beam
 	frame.add_child(wood_slab)
 	_csg_arch_void(
 		frame,
-		open_w - 0.04,
+		open_w - 0.06,
 		open_h - 0.02,
-		arch_r - 0.02,
+		arch_r - 0.03,
 		depth,
-		Vector3(0, -wall_h * 0.5 + open_h * 0.5 + 0.05, 0)
+		Vector3(0, -wall_h * 0.5 + open_h * 0.5 + 0.06, 0)
 	)
 	g.add_child(frame)
 
-	# Tunnel floor (oak) — walkable visual
 	var tun_floor := MeshInstance3D.new()
 	tun_floor.mesh = BoxMesh.new()
-	(tun_floor.mesh as BoxMesh).size = Vector3(depth + 0.08, 0.03, open_w + 0.04)
+	(tun_floor.mesh as BoxMesh).size = Vector3(depth + 0.1, 0.03, open_w + 0.06)
 	tun_floor.material_override = mat_oak
-	tun_floor.position = Vector3(0, -wall_h * 0.5 + 0.03, 0)
+	tun_floor.position = Vector3(0, -wall_h * 0.5 + 0.02, 0)
 	g.add_child(tun_floor)
 
-	# Kitchen-side threshold step
 	var step := MeshInstance3D.new()
 	step.mesh = BoxMesh.new()
-	(step.mesh as BoxMesh).size = Vector3(0.18, 0.04, open_w + 0.08)
+	(step.mesh as BoxMesh).size = Vector3(0.16, 0.03, open_w + 0.08)
 	step.material_override = mat_oak
-	step.position = Vector3(depth * 0.5 + 0.06, -wall_h * 0.5 + 0.04, 0)
+	step.position = Vector3(depth * 0.5 + 0.05, -wall_h * 0.5 + 0.03, 0)
 	g.add_child(step)
 
-	# Nest-side trim lip
 	var lip := MeshInstance3D.new()
 	lip.mesh = BoxMesh.new()
-	(lip.mesh as BoxMesh).size = Vector3(0.06, 0.05, open_w + 0.1)
+	(lip.mesh as BoxMesh).size = Vector3(0.05, 0.04, open_w + 0.1)
 	lip.material_override = mat_beam
-	lip.position = Vector3(-depth * 0.5 - 0.02, -wall_h * 0.5 + 0.05, 0)
+	lip.position = Vector3(-depth * 0.5 - 0.02, -wall_h * 0.5 + 0.04, 0)
 	g.add_child(lip)
 
-	# Soft fill light inside the arch so it reads clearly
 	var arch_light := OmniLight3D.new()
 	arch_light.light_color = Color(1.0, 0.95, 0.88)
 	arch_light.light_energy = 0.55
@@ -386,34 +380,22 @@ func _add_arched_entrance(origin: Vector3, parent: Node) -> void:
 	arch_light.position = Vector3(0.05, 0.05, 0)
 	g.add_child(arch_light)
 
-	# Collision matching the arch: jambs + sill + segmented arch crown (opening clear)
+	# --- Walk corridor collision ONLY outside the opening ---
+	# Clear zone: |z-oz| < open_w/2 - margin, y from 0..0.72 — nothing solid here.
 	var ox := origin.x
 	var oy := origin.y
 	var oz := origin.z
-	var sill_y := oy - wall_h * 0.5 + 0.04
-	var spring_y := sill_y + open_h ## spring line where semicircle starts
-	# Floor / sill (walkable — thin, doesn't block)
-	_collision_only(Vector3(depth + 0.1, 0.04, open_w + 0.08), Vector3(ox, sill_y, oz), parent)
-	# Left / right jambs through tunnel depth
-	var jamb_z := open_w * 0.5 + 0.1
-	_collision_only(Vector3(depth, open_h + arch_r * 0.35, 0.16), Vector3(ox, sill_y + (open_h + arch_r * 0.35) * 0.5, oz - jamb_z), parent)
-	_collision_only(Vector3(depth, open_h + arch_r * 0.35, 0.16), Vector3(ox, sill_y + (open_h + arch_r * 0.35) * 0.5, oz + jamb_z), parent)
-	# Arch crown: several boxes approximating the semicircle (keeps center open)
-	var segs := 7
-	for i in segs:
-		var t := float(i) / float(segs - 1) ## 0..1
-		var ang := PI * t ## 0..PI (left to right over top)
-		var cx := 0.0
-		var cy := spring_y + sin(ang) * arch_r
-		var cz := oz + cos(ang) * arch_r
-		# Place blocks outside the opening radius
-		var out := 0.12
-		var bx := ox
-		var by := cy + out * 0.35
-		var bz := oz + cos(ang) * (arch_r + out * 0.5)
-		_collision_only(Vector3(depth * 0.9, 0.1, 0.14), Vector3(bx, by, bz), parent)
-	# Flat lintel above apex
-	_collision_only(Vector3(depth, 0.12, wall_w * 0.9), Vector3(ox, spring_y + arch_r + 0.1, oz), parent)
+	var clear_half := open_w * 0.5 - 0.02 ## ~0.33; player radius 0.09 → fits
+	var jamb_thick := 0.18
+	var jamb_z := clear_half + jamb_thick * 0.5 + 0.02 ## centers outside clear zone
+	var col_h := open_h + arch_r * 0.55 ## ~0.55 tall jambs
+	var col_y := oy - wall_h * 0.5 + col_h * 0.5 + 0.02
+	# Left / right jambs (do NOT span into the clear corridor)
+	_collision_only(Vector3(depth + 0.08, col_h, jamb_thick), Vector3(ox, col_y, oz - jamb_z), parent)
+	_collision_only(Vector3(depth + 0.08, col_h, jamb_thick), Vector3(ox, col_y, oz + jamb_z), parent)
+	# Lintel well above rat head (player capsule top ~0.55)
+	_collision_only(Vector3(depth + 0.08, 0.14, wall_w * 0.95), Vector3(ox, oy + 0.38, oz), parent)
+	# No sill / floor / arch-segment colliders in the walk path
 
 	hole_positions.clear()
 	hole_positions.append(origin)
