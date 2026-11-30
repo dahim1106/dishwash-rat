@@ -233,76 +233,207 @@ func _build_human_house() -> void:
 	]
 
 
-## Tiny nest cavity in SW corner of kitchen. ONE clean arched hole east into kitchen.
+## Tiny nest cavity + rat-scale kitchenette / mirror. ONE architectural arched doorway east.
 func _build_tiny_nest() -> void:
 	var nest := Node3D.new()
 	nest.name = "RatNest"
 	world.add_child(nest)
 
-	# Chamber only — no east-wall clutter (the arch IS the east wall).
-	_box(Vector3(1.35, 0.06, 1.2), Vector3(-7.35, 0.03, -5.3), mat_oak, nest) # floor
-	_box(Vector3(1.35, 0.06, 1.2), Vector3(-7.35, 0.85, -5.3), mat_white_wood, nest) # ceil
-	_box(Vector3(0.08, 0.8, 1.2), Vector3(-8.0, 0.42, -5.3), mat_white_wood, nest) # west
-	_box(Vector3(1.35, 0.8, 0.08), Vector3(-7.35, 0.42, -4.75), mat_white_wood, nest) # north
-	_box(Vector3(1.35, 0.8, 0.08), Vector3(-7.35, 0.42, -5.85), mat_white_wood, nest) # south
-	_box(Vector3(0.35, 0.04, 0.28), Vector3(-7.55, 0.08, -5.45), mat_rug, nest, false)
+	# Chamber shell (~1.35 × 1.2 × 0.85) — east face is the arch only
+	_box(Vector3(1.35, 0.05, 1.2), Vector3(-7.35, 0.025, -5.3), mat_oak, nest)
+	_box(Vector3(1.35, 0.05, 1.2), Vector3(-7.35, 0.85, -5.3), mat_white_wood, nest)
+	_box(Vector3(0.07, 0.8, 1.2), Vector3(-8.0, 0.42, -5.3), mat_white_wood, nest)
+	_box(Vector3(1.35, 0.8, 0.07), Vector3(-7.35, 0.42, -4.72), mat_white_wood, nest)
+	_box(Vector3(1.35, 0.8, 0.07), Vector3(-7.35, 0.42, -5.88), mat_white_wood, nest)
+	_box(Vector3(0.4, 0.03, 0.3), Vector3(-7.6, 0.06, -5.5), mat_rug, nest, false)
 
-	_add_arched_hole(HOLE_POS, nest)
+	_add_arched_entrance(HOLE_POS, nest)
+	_build_nest_furnishings(nest)
 
 	var spot := SpotLight3D.new()
-	spot.light_color = Color(1.0, 0.95, 0.88)
-	spot.light_energy = 1.2
-	spot.spot_range = 4.0
-	spot.spot_angle = 32.0
-	spot.position = Vector3(-7.2, 0.75, -5.2)
-	spot.rotation_degrees = Vector3(-25, 90, 0)
+	spot.light_color = Color(1.0, 0.94, 0.86)
+	spot.light_energy = 1.15
+	spot.spot_range = 3.5
+	spot.spot_angle = 40.0
+	spot.position = Vector3(-7.35, 0.78, -5.3)
+	spot.rotation_degrees = Vector3(-80, 0, 0)
 	nest.add_child(spot)
 
 
-## ONE arched doorway nest ↔ kitchen. Single CSG visual + invisible collision only.
-func _add_arched_hole(origin: Vector3, parent: Node) -> void:
+## Rat-scale mirror (west wall) + mini kitchen with sink (north wall). Nest stays tiny.
+func _build_nest_furnishings(nest: Node) -> void:
+	# --- Mirror on west wall ---
+	_box(Vector3(0.04, 0.28, 0.22), Vector3(-7.92, 0.48, -5.15), mat_beam, nest, false)
+	var glass := MeshInstance3D.new()
+	glass.mesh = BoxMesh.new()
+	(glass.mesh as BoxMesh).size = Vector3(0.02, 0.24, 0.18)
+	var mirror_mat := StandardMaterial3D.new()
+	mirror_mat.albedo_color = Color(0.72, 0.82, 0.9)
+	mirror_mat.metallic = 0.95
+	mirror_mat.roughness = 0.08
+	mirror_mat.emission_enabled = true
+	mirror_mat.emission = Color(0.35, 0.42, 0.5)
+	mirror_mat.emission_energy_multiplier = 0.25
+	glass.material_override = mirror_mat
+	glass.position = Vector3(-7.90, 0.48, -5.15)
+	nest.add_child(glass)
+	_box(Vector3(0.03, 0.3, 0.03), Vector3(-7.92, 0.48, -5.04), mat_beam, nest, false)
+	_box(Vector3(0.03, 0.3, 0.03), Vector3(-7.92, 0.48, -5.26), mat_beam, nest, false)
+
+	# --- Mini kitchen cabinet + counter (north wall, away from arch) ---
+	_box(Vector3(0.55, 0.22, 0.28), Vector3(-7.55, 0.14, -4.88), mat_beam, nest) # cabinet body
+	_box(Vector3(0.58, 0.03, 0.3), Vector3(-7.55, 0.27, -4.88), mat_tile, nest, false) # countertop
+	# cabinet door seam
+	_box(Vector3(0.02, 0.14, 0.22), Vector3(-7.55, 0.14, -4.74), mat_white_wood, nest, false)
+
+	# Rat-scale sink basin + faucet
+	var basin := MeshInstance3D.new()
+	basin.mesh = BoxMesh.new()
+	(basin.mesh as BoxMesh).size = Vector3(0.22, 0.06, 0.16)
+	basin.material_override = mat_steel
+	basin.position = Vector3(-7.45, 0.30, -4.88)
+	nest.add_child(basin)
+	var basin_in := MeshInstance3D.new()
+	basin_in.mesh = BoxMesh.new()
+	(basin_in.mesh as BoxMesh).size = Vector3(0.18, 0.04, 0.12)
+	var water := StandardMaterial3D.new()
+	water.albedo_color = Color(0.45, 0.65, 0.75, 0.55)
+	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	water.roughness = 0.15
+	water.metallic = 0.2
+	basin_in.material_override = water
+	basin_in.position = Vector3(-7.45, 0.31, -4.88)
+	nest.add_child(basin_in)
+	# faucet
+	_box(Vector3(0.025, 0.12, 0.025), Vector3(-7.38, 0.36, -4.95), mat_steel, nest, false)
+	_box(Vector3(0.08, 0.025, 0.025), Vector3(-7.42, 0.41, -4.95), mat_steel, nest, false)
+	# tiny soap dish
+	_box(Vector3(0.08, 0.02, 0.06), Vector3(-7.68, 0.29, -4.88), mat_tile, nest, false)
+
+
+## Architectural arched doorway: wood frame + plaster surround, short tunnel, arch-matched collision.
+## Local space: +X toward kitchen. Opening sized for the rat (~0.55 W × ~0.62 H).
+func _add_arched_entrance(origin: Vector3, parent: Node) -> void:
 	var g := Node3D.new()
 	g.name = "ArchedHole"
 	g.position = origin
 	parent.add_child(g)
 
-	# One wall slab with arch cutout (depth thin so it reads as a threshold, not a tunnel pile)
-	var combiner := CSGCombiner3D.new()
-	combiner.use_collision = false
-	var slab := CSGBox3D.new()
-	slab.size = Vector3(0.22, 0.92, 1.05)
-	slab.material = mat_white_wood
-	combiner.add_child(slab)
-	var cut_rect := CSGBox3D.new()
-	cut_rect.operation = CSGShape3D.OPERATION_SUBTRACTION
-	cut_rect.size = Vector3(0.4, 0.48, 0.62)
-	cut_rect.position = Vector3(0, -0.12, 0)
-	combiner.add_child(cut_rect)
-	var cut_cyl := CSGCylinder3D.new()
-	cut_cyl.operation = CSGShape3D.OPERATION_SUBTRACTION
-	cut_cyl.radius = 0.31
-	cut_cyl.height = 0.4
-	cut_cyl.position = Vector3(0, 0.12, 0)
-	cut_cyl.rotation_degrees = Vector3(0, 0, 90)
-	combiner.add_child(cut_cyl)
-	g.add_child(combiner)
+	var arch_r := 0.28 ## semicircle radius
+	var open_h := 0.34 ## rectangular shaft under spring line
+	var open_w := arch_r * 2.0
+	var wall_h := 0.88
+	var wall_w := 1.05
+	var depth := 0.55 ## short clean tunnel nest → kitchen
 
-	# Clean kitchen-side threshold plate (no overlapping beams/rings)
-	var threshold := MeshInstance3D.new()
-	threshold.mesh = BoxMesh.new()
-	(threshold.mesh as BoxMesh).size = Vector3(0.35, 0.03, 0.7)
-	threshold.material_override = mat_oak
-	threshold.position = Vector3(0.22, -0.38, 0)
-	g.add_child(threshold)
+	# Outer plaster surround (CSG) with full arch void through depth
+	var surround := CSGCombiner3D.new()
+	surround.use_collision = false
+	var plaster_slab := CSGBox3D.new()
+	plaster_slab.size = Vector3(depth + 0.06, wall_h, wall_w)
+	plaster_slab.material = mat_plaster
+	surround.add_child(plaster_slab)
+	_csg_arch_void(surround, open_w, open_h, arch_r, depth + 0.12, Vector3(0, -wall_h * 0.5 + open_h * 0.5 + 0.04, 0))
+	g.add_child(surround)
 
-	# Invisible collision only — jambs / sill / lintel; opening kept clear (~0.6 wide)
-	_collision_only(Vector3(0.22, 0.85, 0.2), Vector3(origin.x, 0.42, origin.z - 0.42), parent)
-	_collision_only(Vector3(0.22, 0.85, 0.2), Vector3(origin.x, 0.42, origin.z + 0.42), parent)
-	_collision_only(Vector3(0.22, 0.1, 0.7), Vector3(origin.x, 0.06, origin.z), parent)
-	_collision_only(Vector3(0.22, 0.16, 0.7), Vector3(origin.x, 0.78, origin.z), parent)
+	# Inner wood frame (slightly smaller, inset) — reads as trim
+	var frame := CSGCombiner3D.new()
+	frame.use_collision = false
+	frame.position = Vector3(0, 0, 0)
+	var wood_slab := CSGBox3D.new()
+	wood_slab.size = Vector3(depth * 0.85, wall_h - 0.1, wall_w - 0.12)
+	wood_slab.material = mat_beam
+	frame.add_child(wood_slab)
+	_csg_arch_void(
+		frame,
+		open_w - 0.04,
+		open_h - 0.02,
+		arch_r - 0.02,
+		depth,
+		Vector3(0, -wall_h * 0.5 + open_h * 0.5 + 0.05, 0)
+	)
+	g.add_child(frame)
+
+	# Tunnel floor (oak) — walkable visual
+	var tun_floor := MeshInstance3D.new()
+	tun_floor.mesh = BoxMesh.new()
+	(tun_floor.mesh as BoxMesh).size = Vector3(depth + 0.08, 0.03, open_w + 0.04)
+	tun_floor.material_override = mat_oak
+	tun_floor.position = Vector3(0, -wall_h * 0.5 + 0.03, 0)
+	g.add_child(tun_floor)
+
+	# Kitchen-side threshold step
+	var step := MeshInstance3D.new()
+	step.mesh = BoxMesh.new()
+	(step.mesh as BoxMesh).size = Vector3(0.18, 0.04, open_w + 0.08)
+	step.material_override = mat_oak
+	step.position = Vector3(depth * 0.5 + 0.06, -wall_h * 0.5 + 0.04, 0)
+	g.add_child(step)
+
+	# Nest-side trim lip
+	var lip := MeshInstance3D.new()
+	lip.mesh = BoxMesh.new()
+	(lip.mesh as BoxMesh).size = Vector3(0.06, 0.05, open_w + 0.1)
+	lip.material_override = mat_beam
+	lip.position = Vector3(-depth * 0.5 - 0.02, -wall_h * 0.5 + 0.05, 0)
+	g.add_child(lip)
+
+	# Soft fill light inside the arch so it reads clearly
+	var arch_light := OmniLight3D.new()
+	arch_light.light_color = Color(1.0, 0.95, 0.88)
+	arch_light.light_energy = 0.55
+	arch_light.omni_range = 1.6
+	arch_light.position = Vector3(0.05, 0.05, 0)
+	g.add_child(arch_light)
+
+	# Collision matching the arch: jambs + sill + segmented arch crown (opening clear)
+	var ox := origin.x
+	var oy := origin.y
+	var oz := origin.z
+	var sill_y := oy - wall_h * 0.5 + 0.04
+	var spring_y := sill_y + open_h ## spring line where semicircle starts
+	# Floor / sill (walkable — thin, doesn't block)
+	_collision_only(Vector3(depth + 0.1, 0.04, open_w + 0.08), Vector3(ox, sill_y, oz), parent)
+	# Left / right jambs through tunnel depth
+	var jamb_z := open_w * 0.5 + 0.1
+	_collision_only(Vector3(depth, open_h + arch_r * 0.35, 0.16), Vector3(ox, sill_y + (open_h + arch_r * 0.35) * 0.5, oz - jamb_z), parent)
+	_collision_only(Vector3(depth, open_h + arch_r * 0.35, 0.16), Vector3(ox, sill_y + (open_h + arch_r * 0.35) * 0.5, oz + jamb_z), parent)
+	# Arch crown: several boxes approximating the semicircle (keeps center open)
+	var segs := 7
+	for i in segs:
+		var t := float(i) / float(segs - 1) ## 0..1
+		var ang := PI * t ## 0..PI (left to right over top)
+		var cx := 0.0
+		var cy := spring_y + sin(ang) * arch_r
+		var cz := oz + cos(ang) * arch_r
+		# Place blocks outside the opening radius
+		var out := 0.12
+		var bx := ox
+		var by := cy + out * 0.35
+		var bz := oz + cos(ang) * (arch_r + out * 0.5)
+		_collision_only(Vector3(depth * 0.9, 0.1, 0.14), Vector3(bx, by, bz), parent)
+	# Flat lintel above apex
+	_collision_only(Vector3(depth, 0.12, wall_w * 0.9), Vector3(ox, spring_y + arch_r + 0.1, oz), parent)
 
 	hole_positions.clear()
 	hole_positions.append(origin)
+
+
+func _csg_arch_void(combiner: CSGCombiner3D, width: float, rect_h: float, radius: float, depth: float, center: Vector3) -> void:
+	## Subtract rectangle + semicylinder to form a classical arched opening.
+	var cut_rect := CSGBox3D.new()
+	cut_rect.operation = CSGShape3D.OPERATION_SUBTRACTION
+	cut_rect.size = Vector3(depth, rect_h, width)
+	cut_rect.position = center
+	combiner.add_child(cut_rect)
+	var cut_cyl := CSGCylinder3D.new()
+	cut_cyl.operation = CSGShape3D.OPERATION_SUBTRACTION
+	cut_cyl.radius = radius
+	cut_cyl.height = depth
+	cut_cyl.sides = 24
+	cut_cyl.position = center + Vector3(0, rect_h * 0.5, 0)
+	cut_cyl.rotation_degrees = Vector3(0, 0, 90) ## axis along tunnel (X)
+	combiner.add_child(cut_cyl)
 
 
 func _collision_only(size: Vector3, pos: Vector3, parent: Node) -> void:
