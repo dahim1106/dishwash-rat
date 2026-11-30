@@ -21,15 +21,15 @@ func setup(player_ref: Node3D, hole_positions: Array[Vector3]) -> void:
 	player = player_ref
 	holes = hole_positions
 	patrol = [
-		Vector3(4.2, 0, -9.6),
-		Vector3(2.6, 0, -11.2),
-		Vector3(-0.2, 0, -10.4),
-		Vector3(-3.5, 0, -9.8),
-		Vector3(-2.4, 0, -8.6),
-		Vector3(3.0, 0, -8.5),
+		Vector3(3.5, 0, 0.2),
+		Vector3(2.0, 0, -2.5),
+		Vector3(-1.5, 0, -1.0),
+		Vector3(-3.0, 0, 0.5),
+		Vector3(0.0, 0, -4.0),
+		Vector3(2.5, 0, -11.0),
 	]
 	_build_body()
-	global_position = Vector3(3.2, 0, -9.8)
+	global_position = Vector3(2.5, 0, -0.5)
 
 
 func _build_body() -> void:
@@ -102,8 +102,9 @@ func _physics_process(delta: float) -> void:
 	step_t -= delta
 
 	var player_pos: Vector3 = player.global_position
-	var outside := player_pos.z < -7.15 or player_pos.x < -9.05
-	var near_hole := _nearest_hole_dist(player_pos) < 1.6
+	# Outside rat home = south of hole wall (z < ~2)
+	var outside := player_pos.z < 1.85
+	var near_hole := _nearest_hole_dist(player_pos) < 1.5
 
 	if near_hole and mode == Mode.PATROL:
 		mode = Mode.ALERT
@@ -140,10 +141,8 @@ func _physics_process(delta: float) -> void:
 				target = Vector3(player_pos.x, 0, player_pos.z)
 			else:
 				var h := _nearest_hole(player_pos)
-				target = h + Vector3(0, 0, 1.2) if h.z < -6.5 else h + Vector3(1.2, 0, 0)
-				# Prefer stay outside south holes
-				if absf(h.x + 9.0) > 0.5:
-					target = Vector3(h.x, 0, h.z - 1.25)
+				# Approach hole from outside (more negative z)
+				target = Vector3(h.x, 0, h.z - 1.3)
 				if global_position.distance_to(target) < 0.45:
 					mode = Mode.REACH
 					reach_t = 0.0
@@ -156,10 +155,11 @@ func _physics_process(delta: float) -> void:
 				var wind := minf(1.0, reach_t / 0.55)
 				arm_r.rotation.x = -0.3 - wind * 1.4
 				arm_r.position.z = (wind - 0.55) * 0.9 if wind > 0.55 else 0.0
-			if reach_t > 0.55 and reach_t < 1.1:
-				if near_hole or outside:
+			if reach_t > 0.65 and reach_t < 1.05:
+				# Only punish if player is outside / in the hole mouth, not deep in living room
+				if outside or (near_hole and player_pos.z < 2.4):
 					grab_player.emit()
-			if reach_t > 1.6:
+			if reach_t > 1.7:
 				mode = Mode.PATROL
 				mode_t = 0.0
 				if arm_r:
@@ -168,14 +168,14 @@ func _physics_process(delta: float) -> void:
 		Mode.PLACE:
 			spd = 1.8
 			var h2: Vector3 = holes[randi() % mini(3, holes.size())] if holes.size() else Vector3.ZERO
-			target = Vector3(h2.x, 0, h2.z - 1.5)
+			target = Vector3(h2.x, 0, h2.z - 1.4)
 			if arm_r:
 				arm_r.rotation.x = -1.1
 			if global_position.distance_to(target) < 0.45:
 				var pos := Vector3(
-					h2.x + randf_range(-0.6, 0.6),
+					h2.x + randf_range(-0.7, 0.7),
 					0.0,
-					h2.z - randf_range(0.9, 1.8)
+					h2.z - randf_range(0.7, 1.6)
 				)
 				place_trap.emit(place_kind, pos)
 				mode = Mode.PATROL

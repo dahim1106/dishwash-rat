@@ -10,6 +10,7 @@ config/icon="res://icon.svg"
 
 [autoload]
 AudioFx="*res://scripts/audio_fx.gd"
+PbrFactory="*res://scripts/pbr_factory.gd"
 
 [display]
 window/size/viewport_width=1280

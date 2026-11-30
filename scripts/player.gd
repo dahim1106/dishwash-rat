@@ -56,16 +56,18 @@ func _unhandled_input(event: InputEvent) -> void:
 func try_shoot() -> void:
 	if not can_control or shoot_cd > 0.0:
 		return
-	shoot_cd = 0.16
+	shoot_cd = 0.22
 	recoil = 1.0
 	shot.emit()
 	var blast_scene: PackedScene = preload("res://scenes/blast.tscn")
 	var blast: Node3D = blast_scene.instantiate()
 	get_tree().current_scene.add_child(blast)
 	blast.global_position = muzzle.global_position
-	blast.look_at(muzzle.global_position + -camera.global_transform.basis.z)
+	var aim := -camera.global_transform.basis.z
+	if aim.length_squared() > 0.001:
+		blast.look_at(muzzle.global_position + aim, Vector3.UP)
 	if blast.has_method("launch"):
-		blast.launch(-camera.global_transform.basis.z)
+		blast.launch(aim)
 
 
 func hurt_knockback() -> void:

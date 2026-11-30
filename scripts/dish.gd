@@ -37,9 +37,7 @@ func _build_mesh() -> void:
 	var dirt := MeshInstance3D.new()
 	var shape := CollisionShape3D.new()
 	var mat_body := StandardMaterial3D.new()
-	var mat_dirt := StandardMaterial3D.new()
-	mat_dirt.albedo_color = Color(0.45, 0.28, 0.14, 0.85)
-	mat_dirt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var mat_dirt: StandardMaterial3D = PbrFactory.dirt_film()
 
 	match kind:
 		Kind.PLATE:
@@ -47,7 +45,9 @@ func _build_mesh() -> void:
 			(body.mesh as CylinderMesh).top_radius = 0.38
 			(body.mesh as CylinderMesh).bottom_radius = 0.38
 			(body.mesh as CylinderMesh).height = 0.06
-			mat_body.albedo_color = Color(0.98, 0.96, 0.92)
+			mat_body.albedo_color = Color(0.95, 0.93, 0.9)
+			mat_body.roughness = 0.28
+			mat_body.metallic = 0.05
 			dirt.mesh = CylinderMesh.new()
 			(dirt.mesh as CylinderMesh).top_radius = 0.3
 			(dirt.mesh as CylinderMesh).bottom_radius = 0.3
@@ -62,7 +62,9 @@ func _build_mesh() -> void:
 			(body.mesh as CylinderMesh).top_radius = 0.15
 			(body.mesh as CylinderMesh).bottom_radius = 0.12
 			(body.mesh as CylinderMesh).height = 0.36
-			mat_body.albedo_color = Color(0.9, 0.94, 0.97)
+			mat_body.albedo_color = Color(0.88, 0.91, 0.93)
+			mat_body.roughness = 0.25
+			mat_body.metallic = 0.08
 			dirt.mesh = CylinderMesh.new()
 			(dirt.mesh as CylinderMesh).top_radius = 0.11
 			(dirt.mesh as CylinderMesh).bottom_radius = 0.09
@@ -76,8 +78,9 @@ func _build_mesh() -> void:
 			(body.mesh as CylinderMesh).top_radius = 0.4
 			(body.mesh as CylinderMesh).bottom_radius = 0.38
 			(body.mesh as CylinderMesh).height = 0.1
-			mat_body.albedo_color = Color(0.35, 0.4, 0.45)
-			mat_body.metallic = 0.5
+			mat_body.albedo_color = Color(0.28, 0.3, 0.32)
+			mat_body.metallic = 0.85
+			mat_body.roughness = 0.35
 			dirt.mesh = CylinderMesh.new()
 			(dirt.mesh as CylinderMesh).top_radius = 0.28
 			(dirt.mesh as CylinderMesh).bottom_radius = 0.26
