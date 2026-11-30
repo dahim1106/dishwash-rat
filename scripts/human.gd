@@ -124,10 +124,6 @@ func get_carry_anchor() -> Node3D:
 	return hand_r if hand_r else self
 
 
-func notify_shot_near_hole() -> void:
-	_discover()
-
-
 func _discover() -> void:
 	if mode in [Mode.GRAB_WINDUP, Mode.GRAB_STRIKE, Mode.CARRY]:
 		return

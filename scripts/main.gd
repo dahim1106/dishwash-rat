@@ -493,7 +493,6 @@ func _spawn_player() -> void:
 	player = ps.instantiate()
 	world.add_child(player)
 	player.global_position = PLAYER_SPAWN
-	player.shot.connect(_on_player_shot)
 	if player.has_signal("interact"):
 		player.interact.connect(_on_player_interact)
 	if player.has_signal("stamina_changed"):
@@ -663,16 +662,6 @@ func _on_dish_cleaned(points: int) -> void:
 	score += gain
 	ui.set_score(score)
 	ui.toast("+%d%s" % [gain, "  %dCOMBO" % combo if combo > 1 else ""])
-
-
-func _on_player_shot() -> void:
-	# Firing only happens while armed at sink; still alerts human nearby
-	if player and player.global_position.distance_to(HOLE_POS) < 3.5 and human:
-		human.notify_shot_near_hole()
-		ui.alert("들켰다!")
-	elif player and human and player.global_position.distance_to(human.global_position) < 8.0:
-		human.notify_shot_near_hole()
-		ui.alert("들켰다!")
 
 
 func _on_place_trap(kind: int, _pos: Vector3) -> void:
