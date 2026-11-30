@@ -42,7 +42,7 @@ alignment = 1
 layout_mode = 2
 theme_override_colors/font_color = Color(0.18, 0.44, 0.39, 1)
 theme_override_font_sizes/font_size = 16
-text = "흰 나무집 속, 쥐의 집"
+text = "사람 집을 탐험하는 설거지"
 horizontal_alignment = 1
 
 [node name="Brand" type="Label" parent="Start/Center"]
@@ -56,8 +56,8 @@ horizontal_alignment = 1
 layout_mode = 2
 theme_override_colors/font_color = Color(0.48, 0.36, 0.24, 1)
 theme_override_font_sizes/font_size = 18
-text = "쥐구멍을 드나들며 권총으로 그릇을 씻어라.
-밖에는 인간과 덫이 기다린다."
+text = "그릇을 모아 싱크대로 — 권총으로 세척하라.
+작은 쥐구멍 너머, 인간과 덫이 있다."
 horizontal_alignment = 1
 
 [node name="PlayBtn" type="Button" parent="Start/Center"]
@@ -72,7 +72,7 @@ text = "PLAY"
 layout_mode = 2
 theme_override_colors/font_color = Color(0.16, 0.14, 0.11, 0.65)
 theme_override_font_sizes/font_size = 14
-text = "WASD 이동 · 마우스 시야 · 클릭/Space 권총 · M 음소거 · Esc 잠금 해제"
+text = "WASD 이동 · E 집기/놓기 · 클릭/Space 권총 · M 음소거 · Esc 해제"
 horizontal_alignment = 1
 
 [node name="HUD" type="Control" parent="."]

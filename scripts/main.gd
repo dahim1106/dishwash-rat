@@ -1,10 +1,15 @@
 extends Node3D
-## 설거'쥐' — photoreal nested rat-house FP (Godot 4).
+## 설거'쥐' — human house explore → carry dishes to sink → pistol-wash.
+## Tiny nest in SW corner · ONE passable hole · photoreal PBR.
 
 enum State { START, PLAYING, OVER }
 
 const FLAVORS := ["치즈 덫이 딱!", "인간의 큰 손이…", "끈끈이에 발 묶임", "설거지하다 들켰다"]
-const PLAYER_SPAWN := Vector3(0.0, 0.36, 5.2) # living room of rat house
+## Spawn inside tiny nest (SW corner of kitchen)
+const PLAYER_SPAWN := Vector3(-7.35, 0.36, -5.25)
+const SINK_POS := Vector3(-3.2, 0.0, -4.2)
+const SINK_RADIUS := 1.35
+const HOLE_POS := Vector3(-6.55, 0.42, -5.2)
 
 @onready var world: Node3D = $World
 @onready var ui: CanvasLayer = $UI
@@ -19,6 +24,7 @@ var human: CharacterBody3D
 var dishes_root: Node3D
 var traps_root: Node3D
 var hole_positions: Array[Vector3] = []
+var carried_dish: Node3D = null
 
 var mat_white_wood: StandardMaterial3D
 var mat_oak: StandardMaterial3D
@@ -27,14 +33,15 @@ var mat_plaster: StandardMaterial3D
 var mat_tile: StandardMaterial3D
 var mat_rug: StandardMaterial3D
 var mat_steel: StandardMaterial3D
-var mat_outside: StandardMaterial3D
+
+## Scatter zones (room centers / extents) for dish spawns — away from sink
+var dish_zones: Array[Dictionary] = []
 
 func _ready() -> void:
 	_make_materials()
 	_build_lights()
 	_build_human_house()
-	_build_rat_home()
-	_build_kitchen()
+	_build_tiny_nest()
 	_spawn_player()
 	_spawn_human()
 	dishes_root = Node3D.new()
@@ -45,8 +52,7 @@ func _ready() -> void:
 	world.add_child(traps_root)
 	ui.play_pressed.connect(_start_game)
 	ui.restart_pressed.connect(_start_game)
-	for i in 6:
-		_spawn_dish(i < 4)
+	_seed_dishes(8)
 
 
 func _make_materials() -> void:
@@ -57,9 +63,6 @@ func _make_materials() -> void:
 	mat_tile = PbrFactory.ceramic_tile()
 	mat_rug = PbrFactory.fabric_rug()
 	mat_steel = PbrFactory.stainless()
-	mat_outside = StandardMaterial3D.new()
-	mat_outside.albedo_color = Color(0.42, 0.48, 0.38)
-	mat_outside.roughness = 0.95
 
 
 func _box(size: Vector3, pos: Vector3, mat: Material, parent: Node = null, collide: bool = true) -> Node3D:
@@ -82,200 +85,196 @@ func _box(size: Vector3, pos: Vector3, mat: Material, parent: Node = null, colli
 		body.add_child(mi)
 		(parent if parent else world).add_child(body)
 		return body
-	else:
-		var mi2 := MeshInstance3D.new()
-		var mesh2 := BoxMesh.new()
-		mesh2.size = size
-		mi2.mesh = mesh2
-		mi2.material_override = mat
-		mi2.position = pos
-		mi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		(parent if parent else world).add_child(mi2)
-		return mi2
+	var mi2 := MeshInstance3D.new()
+	var mesh2 := BoxMesh.new()
+	mesh2.size = size
+	mi2.mesh = mesh2
+	mi2.material_override = mat
+	mi2.position = pos
+	mi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	(parent if parent else world).add_child(mi2)
+	return mi2
 
 
 func _build_lights() -> void:
 	var env_node := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.55, 0.62, 0.7)
+	env.background_color = Color(0.45, 0.52, 0.58)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.55, 0.58, 0.62)
-	env.ambient_light_energy = 0.18
+	env.ambient_light_color = Color(0.5, 0.52, 0.55)
+	env.ambient_light_energy = 0.2
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.9
+	env.tonemap_exposure = 0.88
 	env.ssao_enabled = true
-	env.ssao_radius = 1.2
-	env.ssao_intensity = 1.5
+	env.ssao_intensity = 1.4
 	env.glow_enabled = true
-	env.glow_intensity = 0.35
-	env.glow_bloom = 0.15
+	env.glow_intensity = 0.3
 	env_node.environment = env
 	world.add_child(env_node)
 
 	var sun := DirectionalLight3D.new()
 	sun.light_color = Color(1.0, 0.96, 0.9)
-	sun.light_energy = 1.15
+	sun.light_energy = 1.1
 	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.rotation_degrees = Vector3(-48, 40, 0)
+	sun.rotation_degrees = Vector3(-42, 35, 0)
 	world.add_child(sun)
 
-	# Human-house ceiling cans
-	for p in [Vector3(-4, 3.1, 4), Vector3(4, 3.1, 4), Vector3(0, 3.1, -2), Vector3(0, 3.1, 6)]:
+	for p in [
+		Vector3(-4, 2.6, -3.5), # kitchen
+		Vector3(2, 2.6, 1.0), # living
+		Vector3(-5, 2.6, 3.5), # hall/bed
+		Vector3(2, 2.6, 4.5), # bath
+	]:
 		var lamp := OmniLight3D.new()
 		lamp.light_color = Color(1.0, 0.92, 0.78)
-		lamp.light_energy = 0.55
-		lamp.omni_range = 7.0
+		lamp.light_energy = 0.7
+		lamp.omni_range = 6.5
 		lamp.shadow_enabled = true
 		lamp.position = p
 		world.add_child(lamp)
 
-	# Warm lamps inside rat home rooms
-	for p in [Vector3(0.2, 0.85, 5.0), Vector3(-1.6, 0.85, 6.4), Vector3(1.5, 0.85, 6.5)]:
-		var rl := OmniLight3D.new()
-		rl.light_color = Color(1.0, 0.82, 0.55)
-		rl.light_energy = 0.85
-		rl.omni_range = 3.2
-		rl.shadow_enabled = true
-		rl.position = p
-		world.add_child(rl)
-		var shade := MeshInstance3D.new()
-		shade.mesh = CylinderMesh.new()
-		(shade.mesh as CylinderMesh).top_radius = 0.08
-		(shade.mesh as CylinderMesh).bottom_radius = 0.12
-		(shade.mesh as CylinderMesh).height = 0.1
-		var sm := StandardMaterial3D.new()
-		sm.albedo_color = Color(0.95, 0.9, 0.8)
-		sm.emission_enabled = true
-		sm.emission = Color(1.0, 0.85, 0.55)
-		sm.emission_energy_multiplier = 1.2
-		shade.material_override = sm
-		shade.position = p + Vector3(0, 0.05, 0)
-		world.add_child(shade)
+	# Tiny nest warm bulb
+	var nest_lamp := OmniLight3D.new()
+	nest_lamp.light_color = Color(1.0, 0.8, 0.5)
+	nest_lamp.light_energy = 0.9
+	nest_lamp.omni_range = 2.2
+	nest_lamp.position = Vector3(-7.55, 0.7, -5.35)
+	world.add_child(nest_lamp)
 
 
+## Believable human home (meters). Origin near house center.
+## Rooms:
+##   Kitchen  SW  x -8..0 , z -6..-1   (sink inside)
+##   Living   SE  x  0..8 , z -6..2
+##   Hall     W   x -8..-2, z -1..3
+##   Bedroom  NW  x -8..0 , z  3..6
+##   Bath     N   x  0..4 , z  3..6
+## Outer footprint ≈ 16 × 12 m (x -8..8, z -6..6)
 func _build_human_house() -> void:
-	# Large white wooden outer house (human scale)
-	_box(Vector3(22, 0.25, 20), Vector3(0, -0.125, 0), mat_oak) # floor
-	_box(Vector3(22, 0.2, 20), Vector3(0, 3.5, 0), mat_white_wood) # ceiling
-	# Exterior walls
-	_box(Vector3(22, 3.6, 0.45), Vector3(0, 1.7, 10), mat_white_wood) # north
-	_box(Vector3(0.45, 3.6, 20), Vector3(11, 1.7, 0), mat_white_wood) # east
-	_box(Vector3(0.45, 3.6, 20), Vector3(-11, 1.7, 0), mat_white_wood) # west
-	# South wall of human house: open toward kitchen wing (visual beams only at sides)
-	_box(Vector3(7, 3.6, 0.45), Vector3(-7.5, 1.7, -10), mat_white_wood)
-	_box(Vector3(7, 3.6, 0.45), Vector3(7.5, 1.7, -10), mat_white_wood)
-	_box(Vector3(8, 1.8, 0.45), Vector3(0, 2.7, -10), mat_white_wood) # lintel over kitchen opening
+	# Floors per room (oak / tile)
+	_box(Vector3(8.0, 0.12, 5.0), Vector3(-4.0, -0.06, -3.5), mat_tile) # kitchen floor
+	_box(Vector3(8.0, 0.12, 8.0), Vector3(4.0, -0.06, -2.0), mat_oak) # living
+	_box(Vector3(6.0, 0.12, 4.0), Vector3(-5.0, -0.06, 1.0), mat_oak) # hall
+	_box(Vector3(8.0, 0.12, 3.0), Vector3(-4.0, -0.06, 4.5), mat_oak) # bedroom
+	_box(Vector3(4.0, 0.12, 3.0), Vector3(2.0, -0.06, 4.5), mat_tile) # bath
 
-	# Ceiling beams (human house)
-	for i in range(-4, 5):
-		_box(Vector3(0.2, 0.25, 19), Vector3(i * 2.2, 3.3, 0), mat_beam, null, false)
-	for i in range(-4, 5):
-		_box(Vector3(21, 0.16, 0.18), Vector3(0, 3.32, i * 2.0), mat_beam, null, false)
+	# Ceiling
+	_box(Vector3(16.2, 0.15, 12.2), Vector3(0, 2.85, 0), mat_white_wood, null, false)
 
-	# Human furniture (scale contrast vs rat home)
-	_box(Vector3(2.2, 0.9, 1.0), Vector3(-7, 0.45, 6), mat_beam) # cabinet
-	_box(Vector3(1.2, 1.4, 1.2), Vector3(8, 0.7, 7), mat_beam) # fridge-ish
-	_box(Vector3(3.0, 0.08, 1.4), Vector3(-6, 0.85, 3), mat_oak) # table top
-	_box(Vector3(0.12, 0.8, 0.12), Vector3(-7.2, 0.4, 2.5), mat_beam)
-	_box(Vector3(0.12, 0.8, 0.12), Vector3(-4.8, 0.4, 2.5), mat_beam)
-	_box(Vector3(0.12, 0.8, 0.12), Vector3(-7.2, 0.4, 3.5), mat_beam)
-	_box(Vector3(0.12, 0.8, 0.12), Vector3(-4.8, 0.4, 3.5), mat_beam)
-
-	# Outdoor/kitchen apron ground
-	_box(Vector3(16, 0.18, 8), Vector3(0, -0.09, -14), mat_outside)
-
-
-## Nested rat home: multi-room layout scaled for a rat (ceiling ~1.05m).
-## Floor plan (x across, z along):
-##   Bedroom (-2..0, z 6.2..7.6) | Storage (0.3..2.2, z 6.2..7.6)
-##   Hall (-2.4..-1.4, z 3.5..6.2) | Living ( -1.2..2.2, z 3.5..6.0)
-##   Entry corridor to holes ( -2.0..2.0, z 2.0..3.5) with SOUTH holes at z≈2.0
-func _build_rat_home() -> void:
-	var rh := Node3D.new()
-	rh.name = "RatHome"
-	world.add_child(rh)
-
-	var ceil_y := 1.05
-	var wall_h := 1.0
-	var t := 0.1 # wall thickness
-
-	# Floors per room (slightly raised oak for nested read)
-	_box(Vector3(4.6, 0.06, 5.8), Vector3(0.0, 0.03, 4.9), mat_oak, rh)
-	# Living rug
-	_box(Vector3(1.6, 0.02, 1.2), Vector3(0.3, 0.07, 4.7), mat_rug, rh, false)
-
-	# Ceiling of rat home
-	_box(Vector3(4.8, 0.08, 6.0), Vector3(0.0, ceil_y, 4.9), mat_white_wood, rh)
-
-	# Outer shell walls of rat house (except south hole band)
-	# North
-	_box(Vector3(4.8, wall_h, t), Vector3(0.0, wall_h * 0.5, 7.75), mat_white_wood, rh)
-	# East / West
-	_box(Vector3(t, wall_h, 5.9), Vector3(2.35, wall_h * 0.5, 4.85), mat_white_wood, rh)
-	_box(Vector3(t, wall_h, 5.9), Vector3(-2.35, wall_h * 0.5, 4.85), mat_white_wood, rh)
-
-	# South wall with THREE passable holes (actual gaps in collision)
-	_box(Vector3(1.15, wall_h, t), Vector3(-1.7, wall_h * 0.5, 2.05), mat_white_wood, rh)
-	_box(Vector3(1.15, wall_h, t), Vector3(1.7, wall_h * 0.5, 2.05), mat_white_wood, rh)
-	# lintel above holes
-	_box(Vector3(2.2, 0.35, t), Vector3(0.0, 0.85, 2.05), mat_white_wood, rh)
-	# baseboard under holes (low — player can step over / through)
-	_box(Vector3(2.2, 0.08, t), Vector3(0.0, 0.04, 2.05), mat_white_wood, rh)
-	# pillars between holes
-	_box(Vector3(0.14, 0.7, t), Vector3(-0.55, 0.43, 2.05), mat_white_wood, rh)
-	_box(Vector3(0.14, 0.7, t), Vector3(0.55, 0.43, 2.05), mat_white_wood, rh)
+	# Outer walls
+	_box(Vector3(16.2, 2.9, 0.25), Vector3(0, 1.4, 6.1), mat_white_wood) # north
+	_box(Vector3(16.2, 2.9, 0.25), Vector3(0, 1.4, -6.1), mat_white_wood) # south
+	_box(Vector3(0.25, 2.9, 12.2), Vector3(8.1, 1.4, 0), mat_white_wood) # east
+	_box(Vector3(0.25, 2.9, 12.2), Vector3(-8.1, 1.4, 0), mat_white_wood) # west (solid outer)
 
 	# Interior partitions
-	# Bedroom / living divider (with doorway)
-	_box(Vector3(1.4, wall_h, t), Vector3(-1.6, wall_h * 0.5, 6.15), mat_plaster, rh)
-	_box(Vector3(1.5, wall_h, t), Vector3(1.4, wall_h * 0.5, 6.15), mat_plaster, rh)
-	_box(Vector3(0.9, 0.3, t), Vector3(0.0, 0.85, 6.15), mat_plaster, rh) # door lintel
-	# Hall west wall
-	_box(Vector3(t, wall_h, 2.5), Vector3(-1.35, wall_h * 0.5, 4.85), mat_plaster, rh)
-	# Storage / bedroom split
-	_box(Vector3(t, wall_h, 1.5), Vector3(0.15, wall_h * 0.5, 6.9), mat_plaster, rh)
+	# Kitchen | Living (x=0, z -6..-1) with doorway
+	_box(Vector3(0.2, 2.7, 2.0), Vector3(0, 1.35, -5.0), mat_plaster)
+	_box(Vector3(0.2, 2.7, 1.4), Vector3(0, 1.35, -1.7), mat_plaster)
+	_box(Vector3(0.2, 0.6, 1.6), Vector3(0, 2.4, -3.35), mat_plaster) # lintel
+	# Kitchen/Hall | Bedroom (z=3)
+	_box(Vector3(3.5, 2.7, 0.2), Vector3(-6.25, 1.35, 3.0), mat_plaster)
+	_box(Vector3(2.5, 2.7, 0.2), Vector3(-1.25, 1.35, 3.0), mat_plaster)
+	_box(Vector3(1.5, 0.55, 0.2), Vector3(-3.5, 2.4, 3.0), mat_plaster) # door lintel bedroom
+	# Living | Bath (z=3, x 0..4) + hall opening
+	_box(Vector3(2.2, 2.7, 0.2), Vector3(2.9, 1.35, 3.0), mat_plaster)
+	_box(Vector3(1.2, 0.55, 0.2), Vector3(0.7, 2.4, 3.0), mat_plaster)
+	# Hall | Living (x=-2, z -1..3)
+	_box(Vector3(0.2, 2.7, 1.6), Vector3(-2.0, 1.35, -0.2), mat_plaster)
+	_box(Vector3(0.2, 2.7, 1.2), Vector3(-2.0, 1.35, 2.4), mat_plaster)
+	_box(Vector3(0.2, 0.55, 1.2), Vector3(-2.0, 2.4, 1.1), mat_plaster)
+	# Bedroom | Bath (x=0, z 3..6)
+	_box(Vector3(0.2, 2.7, 1.2), Vector3(0, 1.35, 3.8), mat_plaster)
+	_box(Vector3(0.2, 2.7, 1.0), Vector3(0, 1.35, 5.5), mat_plaster)
+	_box(Vector3(0.2, 0.55, 0.9), Vector3(0, 2.4, 4.65), mat_plaster)
 
-	# Furniture (rat-scale)
-	_box(Vector3(0.7, 0.25, 0.45), Vector3(-1.7, 0.2, 6.9), mat_beam, rh) # bed
-	_box(Vector3(0.75, 0.06, 0.5), Vector3(-1.7, 0.34, 6.9), mat_rug, rh, false) # blanket
-	_box(Vector3(0.35, 0.4, 0.3), Vector3(1.5, 0.28, 6.9), mat_beam, rh) # crate
-	_box(Vector3(0.8, 0.08, 0.4), Vector3(0.6, 0.28, 4.3), mat_oak, rh) # coffee table
-	_box(Vector3(0.55, 0.35, 0.35), Vector3(1.5, 0.25, 5.2), mat_beam, rh) # sofa block
-	_box(Vector3(0.25, 0.45, 0.2), Vector3(-1.8, 0.3, 4.0), mat_beam, rh) # shelf
+	# Beams
+	for i in range(-3, 4):
+		_box(Vector3(0.16, 0.18, 11.5), Vector3(i * 2.2, 2.7, 0), mat_beam, null, false)
 
-	# Tunnel sleeves through south holes (passable hollow — walls only, no center collision)
-	_add_passable_hole(Vector3(-1.1, 0.42, 2.05), rh)
-	_add_passable_hole(Vector3(0.0, 0.42, 2.05), rh)
-	_add_passable_hole(Vector3(1.1, 0.42, 2.05), rh)
+	# Kitchen sink (wash station)
+	_box(Vector3(2.4, 0.9, 1.1), Vector3(SINK_POS.x, 0.45, SINK_POS.z), mat_steel)
+	_box(Vector3(2.5, 0.06, 1.15), Vector3(SINK_POS.x, 0.93, SINK_POS.z), mat_tile)
+	var basin := MeshInstance3D.new()
+	basin.mesh = BoxMesh.new()
+	(basin.mesh as BoxMesh).size = Vector3(1.1, 0.25, 0.7)
+	basin.material_override = mat_steel
+	basin.position = Vector3(SINK_POS.x, 0.85, SINK_POS.z + 0.05)
+	world.add_child(basin)
+	# Sink zone marker ring (subtle)
+	var zone := MeshInstance3D.new()
+	zone.mesh = TorusMesh.new()
+	(zone.mesh as TorusMesh).inner_radius = SINK_RADIUS - 0.05
+	(zone.mesh as TorusMesh).outer_radius = SINK_RADIUS
+	var zm := StandardMaterial3D.new()
+	zm.albedo_color = Color(0.3, 0.7, 0.9, 0.25)
+	zm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	zone.material_override = zm
+	zone.rotation.x = PI * 0.5
+	zone.position = Vector3(SINK_POS.x, 0.04, SINK_POS.z)
+	world.add_child(zone)
 
-	# Daylight from kitchen side into holes
-	for hx in [-1.1, 0.0, 1.1]:
-		var spot := SpotLight3D.new()
-		spot.light_color = Color(1.0, 0.95, 0.88)
-		spot.light_energy = 2.4
-		spot.spot_range = 8.0
-		spot.spot_angle = 28.0
-		spot.shadow_enabled = true
-		spot.position = Vector3(hx, 0.9, 0.6)
-		spot.rotation_degrees = Vector3(-15, 180, 0)
-		rh.add_child(spot)
+	# Furniture
+	_box(Vector3(2.0, 0.75, 0.8), Vector3(3.5, 0.4, -4.5), mat_beam) # living sofa table
+	_box(Vector3(2.2, 0.55, 0.9), Vector3(5.0, 0.3, 0.5), mat_beam) # sofa
+	_box(Vector3(1.6, 0.02, 1.2), Vector3(4.5, 0.02, -1.5), mat_rug, null, false)
+	_box(Vector3(2.0, 0.45, 1.4), Vector3(-5.0, 0.25, 4.5), mat_beam) # bed
+	_box(Vector3(0.7, 1.2, 0.5), Vector3(-2.5, 0.6, 4.8), mat_beam) # wardrobe
+	_box(Vector3(1.2, 0.9, 0.6), Vector3(2.2, 0.45, 4.6), mat_steel) # bath vanity
+
+	# Dish scatter zones (no sink)
+	dish_zones = [
+		{"name": "living", "x0": 1.0, "x1": 7.0, "z0": -5.0, "z1": 1.5},
+		{"name": "bedroom", "x0": -7.0, "x1": -1.0, "z0": 3.4, "z1": 5.6},
+		{"name": "hall", "x0": -7.5, "x1": -2.5, "z0": -0.5, "z1": 2.5},
+		{"name": "kitchen_far", "x0": -7.0, "x1": -0.5, "z0": -5.8, "z1": -2.8}, # not sink
+		{"name": "bath", "x0": 0.5, "x1": 3.5, "z0": 3.4, "z1": 5.5},
+	]
 
 
-func _add_passable_hole(origin: Vector3, parent: Node) -> void:
-	## Visual tunnel frame only — collision already gapped in south wall.
+## Tiny nest cavity in SW corner of kitchen. ONE hole east into the kitchen.
+func _build_tiny_nest() -> void:
+	var nest := Node3D.new()
+	nest.name = "RatNest"
+	world.add_child(nest)
+
+	# Small chamber ~1.3 × 1.15 × 0.85 against SW corner
+	_box(Vector3(1.35, 0.06, 1.2), Vector3(-7.35, 0.03, -5.3), mat_oak, nest)
+	_box(Vector3(1.35, 0.06, 1.2), Vector3(-7.35, 0.85, -5.3), mat_white_wood, nest)
+	_box(Vector3(0.08, 0.8, 1.2), Vector3(-8.0, 0.42, -5.3), mat_white_wood, nest) # against outer west
+	_box(Vector3(1.35, 0.8, 0.08), Vector3(-7.35, 0.42, -4.75), mat_white_wood, nest) # nest north
+	_box(Vector3(1.35, 0.8, 0.08), Vector3(-7.35, 0.42, -5.85), mat_white_wood, nest) # nest south (= against outer south)
+	# East wall of nest with ONE hole into kitchen
+	_box(Vector3(0.1, 0.8, 0.28), Vector3(-6.7, 0.42, -5.7), mat_white_wood, nest)
+	_box(Vector3(0.1, 0.8, 0.28), Vector3(-6.7, 0.42, -4.9), mat_white_wood, nest)
+	_box(Vector3(0.1, 0.22, 0.85), Vector3(-6.7, 0.74, -5.3), mat_white_wood, nest) # lintel
+	_box(Vector3(0.1, 0.1, 0.85), Vector3(-6.7, 0.08, -5.3), mat_white_wood, nest) # sill
+
+	_add_single_hole(HOLE_POS, nest)
+	_box(Vector3(0.4, 0.08, 0.3), Vector3(-7.55, 0.1, -5.45), mat_rug, nest, false)
+
+	var spot := SpotLight3D.new()
+	spot.light_color = Color(1.0, 0.95, 0.88)
+	spot.light_energy = 1.8
+	spot.spot_range = 5.0
+	spot.spot_angle = 28.0
+	spot.position = Vector3(-6.1, 0.85, -5.2)
+	spot.rotation_degrees = Vector3(-12, 90, 0)
+	nest.add_child(spot)
+
+
+func _add_single_hole(origin: Vector3, parent: Node) -> void:
 	var g := Node3D.new()
 	g.position = origin
+	g.rotation.y = PI * 0.5 # tunnel along +X into house
 	parent.add_child(g)
-	var frame := mat_beam
-	var open_w := 0.85
-	var open_h := 0.7
-	var depth := 0.55
-	# Hollow tunnel boards
+	var open_w := 0.8
+	var open_h := 0.65
+	var depth := 0.7
 	for part in [
-		[Vector3(open_w + 0.16, 0.08, depth), Vector3(0, open_h * 0.5 + 0.04, -depth * 0.5)],
-		[Vector3(open_w + 0.16, 0.08, depth), Vector3(0, -open_h * 0.5 - 0.04, -depth * 0.5)],
+		[Vector3(open_w + 0.14, 0.08, depth), Vector3(0, open_h * 0.5 + 0.04, -depth * 0.5)],
+		[Vector3(open_w + 0.14, 0.08, depth), Vector3(0, -open_h * 0.5 - 0.04, -depth * 0.5)],
 		[Vector3(0.08, open_h, depth), Vector3(-open_w * 0.5 - 0.04, 0, -depth * 0.5)],
 		[Vector3(0.08, open_h, depth), Vector3(open_w * 0.5 + 0.04, 0, -depth * 0.5)],
 	]:
@@ -283,51 +282,11 @@ func _add_passable_hole(origin: Vector3, parent: Node) -> void:
 		var mesh := BoxMesh.new()
 		mesh.size = part[0]
 		mi.mesh = mesh
-		mi.material_override = frame
+		mi.material_override = mat_beam
 		mi.position = part[1]
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		g.add_child(mi)
-	# Outer trim
-	for f in [
-		[Vector3(open_w + 0.28, 0.1, 0.06), Vector3(0, open_h * 0.5 + 0.05, 0.03)],
-		[Vector3(open_w + 0.28, 0.1, 0.06), Vector3(0, -open_h * 0.5 - 0.05, 0.03)],
-		[Vector3(0.1, open_h, 0.06), Vector3(-open_w * 0.5 - 0.05, 0, 0.03)],
-		[Vector3(0.1, open_h, 0.06), Vector3(open_w * 0.5 + 0.05, 0, 0.03)],
-	]:
-		var mi2 := MeshInstance3D.new()
-		var m2 := BoxMesh.new()
-		m2.size = f[0]
-		mi2.mesh = m2
-		mi2.material_override = mat_white_wood
-		mi2.position = f[1]
-		g.add_child(mi2)
-
+	hole_positions.clear()
 	hole_positions.append(origin)
-
-
-func _build_kitchen() -> void:
-	_box(Vector3(8.0, 0.85, 1.6), Vector3(0, 0.42, -12.2), mat_steel)
-	_box(Vector3(8.1, 0.06, 1.65), Vector3(0, 0.88, -12.2), mat_tile)
-	# Near-hole dish rack on human floor just outside rat holes
-	var rack_mat := StandardMaterial3D.new()
-	rack_mat.albedo_color = Color(0.25, 0.22, 0.18)
-	rack_mat.roughness = 0.7
-	rack_mat.metallic = 0.15
-	_box(Vector3(3.6, 0.08, 0.9), Vector3(0, 0.12, 0.9), rack_mat)
-	_box(Vector3(8.2, 1.4, 0.08), Vector3(0, 1.6, -13.0), mat_tile, null, false)
-	var sink := MeshInstance3D.new()
-	sink.mesh = BoxMesh.new()
-	(sink.mesh as BoxMesh).size = Vector3(1.4, 0.35, 0.85)
-	sink.material_override = mat_steel
-	sink.position = Vector3(2.5, 1.0, -12.1)
-	world.add_child(sink)
-	var kit := OmniLight3D.new()
-	kit.light_color = Color(0.95, 0.97, 1.0)
-	kit.light_energy = 1.0
-	kit.omni_range = 10.0
-	kit.shadow_enabled = true
-	kit.position = Vector3(0, 2.4, -11.5)
-	world.add_child(kit)
 
 
 func _spawn_player() -> void:
@@ -336,37 +295,29 @@ func _spawn_player() -> void:
 	world.add_child(player)
 	player.global_position = PLAYER_SPAWN
 	player.shot.connect(_on_player_shot)
+	if player.has_signal("interact"):
+		player.interact.connect(_on_player_interact)
 	_build_pistol(player)
 
 
 func _build_pistol(p: Node) -> void:
-	## Realistic compact pistol FP viewmodel (slide / barrel / grip / trigger).
 	var gun: Node3D = p.get_node("Camera3D/Gun")
-	# Clear placeholder body mesh content by replacing
 	var body: MeshInstance3D = gun.get_node("Body")
 	for c in gun.get_children():
 		if c != body and c.name != "Muzzle":
 			c.queue_free()
-
 	var metal: StandardMaterial3D = PbrFactory.metal_gun()
 	var slide_mat: StandardMaterial3D = PbrFactory.metal_gun_slide()
 	var grip_mat: StandardMaterial3D = PbrFactory.polymer_grip()
-
-	# Frame
 	body.mesh = BoxMesh.new()
 	(body.mesh as BoxMesh).size = Vector3(0.055, 0.08, 0.22)
 	body.material_override = metal
-	body.position = Vector3(0, 0, 0)
-
-	# Slide
 	var slide := MeshInstance3D.new()
 	slide.mesh = BoxMesh.new()
 	(slide.mesh as BoxMesh).size = Vector3(0.052, 0.045, 0.2)
 	slide.material_override = slide_mat
 	slide.position = Vector3(0, 0.04, -0.02)
 	gun.add_child(slide)
-
-	# Barrel
 	var barrel := MeshInstance3D.new()
 	barrel.mesh = CylinderMesh.new()
 	(barrel.mesh as CylinderMesh).top_radius = 0.012
@@ -376,16 +327,6 @@ func _build_pistol(p: Node) -> void:
 	barrel.position = Vector3(0, 0.035, -0.2)
 	barrel.material_override = metal
 	gun.add_child(barrel)
-
-	# Front sight
-	var sight := MeshInstance3D.new()
-	sight.mesh = BoxMesh.new()
-	(sight.mesh as BoxMesh).size = Vector3(0.008, 0.018, 0.012)
-	sight.material_override = metal
-	sight.position = Vector3(0, 0.07, -0.16)
-	gun.add_child(sight)
-
-	# Grip
 	var grip := MeshInstance3D.new()
 	grip.mesh = BoxMesh.new()
 	(grip.mesh as BoxMesh).size = Vector3(0.048, 0.12, 0.07)
@@ -393,45 +334,25 @@ func _build_pistol(p: Node) -> void:
 	grip.position = Vector3(0, -0.08, 0.04)
 	grip.rotation.x = deg_to_rad(12)
 	gun.add_child(grip)
-
-	# Trigger guard (simple box ring — torus looked oversized on first frame)
-	var guard := MeshInstance3D.new()
-	guard.mesh = BoxMesh.new()
-	(guard.mesh as BoxMesh).size = Vector3(0.02, 0.045, 0.04)
-	guard.material_override = metal
-	guard.position = Vector3(0, -0.025, -0.015)
-	gun.add_child(guard)
-
-	# Mag
 	var mag := MeshInstance3D.new()
 	mag.mesh = BoxMesh.new()
 	(mag.mesh as BoxMesh).size = Vector3(0.035, 0.08, 0.045)
 	mag.material_override = metal
 	mag.position = Vector3(0, -0.12, 0.02)
 	gun.add_child(mag)
-
-	# White rat paws holding grip
 	var paw_mat := StandardMaterial3D.new()
 	paw_mat.albedo_color = Color(0.93, 0.9, 0.86)
 	paw_mat.roughness = 0.55
-	var paw_l := MeshInstance3D.new()
-	paw_l.mesh = SphereMesh.new()
-	(paw_l.mesh as SphereMesh).radius = 0.035
-	paw_l.scale = Vector3(1.0, 0.7, 1.2)
-	paw_l.position = Vector3(-0.04, -0.1, 0.02)
-	paw_l.material_override = paw_mat
-	gun.add_child(paw_l)
-	var paw_r := paw_l.duplicate()
-	paw_r.position = Vector3(0.045, -0.08, -0.01)
-	gun.add_child(paw_r)
-
-	# Muzzle tip further out
-	var muzzle: Marker3D = gun.get_node("Muzzle")
-	muzzle.position = Vector3(0, 0.035, -0.3)
-
-	# Slight pistol hold pose
+	for ox in [-0.04, 0.045]:
+		var paw := MeshInstance3D.new()
+		paw.mesh = SphereMesh.new()
+		(paw.mesh as SphereMesh).radius = 0.035
+		paw.scale = Vector3(1.0, 0.7, 1.2)
+		paw.position = Vector3(ox, -0.09, 0.0)
+		paw.material_override = paw_mat
+		gun.add_child(paw)
+	gun.get_node("Muzzle").position = Vector3(0, 0.035, -0.3)
 	gun.position = Vector3(0.16, -0.14, -0.32)
-	gun.rotation_degrees = Vector3(2, 0, 2)
 
 
 func _spawn_human() -> void:
@@ -441,26 +362,82 @@ func _spawn_human() -> void:
 	human.setup(player, hole_positions)
 	human.place_trap.connect(_on_place_trap)
 	human.grab_player.connect(_on_grab)
-	# Keep human on kitchen / outside rat house
-	human.global_position = Vector3(2.5, 0, -0.5)
+	human.global_position = Vector3(2.0, 0, -2.0)
 
 
-func _spawn_dish(prefer_rack: bool = true) -> void:
+func _seed_dishes(count: int) -> void:
+	for i in count:
+		_spawn_dish_scattered()
+
+
+func _spawn_dish_scattered() -> void:
+	if dish_zones.is_empty():
+		return
+	var zone: Dictionary = dish_zones[randi() % dish_zones.size()]
+	# Avoid sink neighborhood
+	var pos := Vector3(
+		randf_range(zone["x0"], zone["x1"]),
+		0.35,
+		randf_range(zone["z0"], zone["z1"])
+	)
+	if pos.distance_to(SINK_POS) < SINK_RADIUS + 0.6:
+		pos.x += 2.0
 	var dish := Area3D.new()
 	dish.set_script(preload("res://scripts/dish.gd"))
 	dishes_root.add_child(dish)
-	var k: int = randi() % 3
-	var pos: Vector3
-	if prefer_rack:
-		# Just outside rat holes on human floor
-		pos = Vector3(randf_range(-1.4, 1.4), 0.32, randf_range(0.7, 1.15))
-	else:
-		pos = Vector3(randf_range(-2.5, 2.5), 0.98, randf_range(-12.5, -11.8))
-	dish.setup(k, pos)
+	dish.setup(randi() % 3, pos)
 	dish.cleaned.connect(_on_dish_cleaned)
+	if dish.has_signal("picked"):
+		pass
+
+
+func _on_player_interact() -> void:
+	if state != State.PLAYING or player == null:
+		return
+	if carried_dish != null:
+		_try_drop_at_sink()
+	else:
+		_try_pickup_nearest()
+
+
+func _try_pickup_nearest() -> void:
+	var best: Node3D = null
+	var bd := 1.1
+	for d in dishes_root.get_children():
+		if d.has_method("is_carriable") and not d.is_carriable():
+			continue
+		var dist: float = player.global_position.distance_to(d.global_position)
+		if dist < bd:
+			bd = dist
+			best = d
+	if best:
+		carried_dish = best
+		if best.has_method("set_carried"):
+			best.set_carried(true, player)
+		ui.toast("그릇 획득")
+		ui.alert("싱크대로 운반 · E로 내려놓기")
+
+
+func _try_drop_at_sink() -> void:
+	if carried_dish == null:
+		return
+	var near_sink := player.global_position.distance_to(SINK_POS) <= SINK_RADIUS + 0.4
+	if not near_sink:
+		ui.toast("싱크대 근처에서 내려놓기")
+		return
+	var drop := SINK_POS + Vector3(randf_range(-0.45, 0.45), 0.95, randf_range(-0.25, 0.25))
+	if carried_dish.has_method("set_carried"):
+		carried_dish.set_carried(false, null)
+	if carried_dish.has_method("place_at_sink"):
+		carried_dish.place_at_sink(drop)
+	else:
+		carried_dish.global_position = drop
+	ui.toast("싱크대 배치 — 쏴서 세척!")
+	carried_dish = null
 
 
 func _on_dish_cleaned(points: int) -> void:
+	# Only count if washed at sink (placed)
 	combo += 1
 	var gain := points + mini(50, (combo - 1) * 8)
 	score += gain
@@ -469,22 +446,15 @@ func _on_dish_cleaned(points: int) -> void:
 
 
 func _on_player_shot() -> void:
-	if player == null:
-		return
-	for h in hole_positions:
-		if player.global_position.distance_to(h) < 1.6 and human:
-			human.notify_shot_near_hole()
-			ui.alert("들켰다!")
-			break
-	# Also alert if already outside
-	if player.global_position.z < 1.8 and human:
+	if player and player.global_position.distance_to(HOLE_POS) < 1.8 and human:
 		human.notify_shot_near_hole()
+		ui.alert("들켰다!")
 
 
 func _on_place_trap(kind: int, pos: Vector3) -> void:
-	# Place traps outside rat house near holes
-	pos.z = minf(pos.z, 1.4)
-	if traps_root.get_child_count() > 7:
+	# Keep traps in human house near hole mouth (kitchen side)
+	pos = Vector3(HOLE_POS.x + 1.2 + randf_range(0.0, 0.8), 0.0, HOLE_POS.z + randf_range(-0.6, 0.6))
+	if traps_root.get_child_count() > 6:
 		traps_root.get_child(0).queue_free()
 	var trap := Area3D.new()
 	trap.set_script(preload("res://scripts/trap.gd"))
@@ -507,6 +477,10 @@ func _hurt(reason: String) -> void:
 		return
 	if player and player.invuln > 0.0:
 		return
+	# Drop carried dish on hurt
+	if carried_dish and carried_dish.has_method("set_carried"):
+		carried_dish.set_carried(false, null)
+		carried_dish = null
 	lives -= 1
 	combo = 0
 	ui.set_lives(lives)
@@ -521,9 +495,11 @@ func _start_game() -> void:
 	score = 0
 	lives = 3
 	combo = 0
+	carried_dish = null
 	ui.set_score(0)
 	ui.set_lives(3)
 	ui.show_playing()
+	ui.alert("탐색 → 그릇 줍기(E) → 싱크대 → 사격 세척")
 	state = State.PLAYING
 	for c in dishes_root.get_children():
 		c.queue_free()
@@ -531,13 +507,12 @@ func _start_game() -> void:
 		c.queue_free()
 	if player:
 		player.global_position = PLAYER_SPAWN
-		player.rotation = Vector3.ZERO
+		player.rotation = Vector3(0, deg_to_rad(90), 0) # face toward hole / house
 		player.set_playing(true)
 	if human:
-		human.global_position = Vector3(2.5, 0, -0.5)
+		human.global_position = Vector3(2.0, 0, -2.0)
 		human.mode = 0
-	for i in 7:
-		_spawn_dish(i < 5)
+	_seed_dishes(9)
 
 
 func _game_over() -> void:
@@ -550,22 +525,16 @@ func _game_over() -> void:
 func _process(delta: float) -> void:
 	if state == State.START and player:
 		var t := Time.get_ticks_msec() * 0.001
-		player.global_position = PLAYER_SPAWN + Vector3(sin(t * 0.35) * 0.15, 0, 0)
-		player.rotation.y = PI + sin(t * 0.25) * 0.05 # face toward holes (south)
+		player.global_position = PLAYER_SPAWN + Vector3(sin(t * 0.4) * 0.05, 0, 0)
+		player.rotation.y = deg_to_rad(90) + sin(t * 0.3) * 0.05
 	if state != State.PLAYING:
 		return
 	if Input.is_action_just_pressed("toggle_mute"):
 		AudioFx.toggle_mute()
 	ui.set_lock_hint(Input.mouse_mode != Input.MOUSE_MODE_CAPTURED)
 
+	# Keep some dishes in house
 	dish_timer -= delta
-	var on_rack := 0
-	for d in dishes_root.get_children():
-		if d.global_position.z > 0.0:
-			on_rack += 1
-	if on_rack < 4 and dish_timer <= 0.0:
-		_spawn_dish(true)
-		dish_timer = 0.9
-	elif dishes_root.get_child_count() < 8 and dish_timer <= 0.0:
-		_spawn_dish(randf() < 0.65)
-		dish_timer = 2.2
+	if dishes_root.get_child_count() < 6 and dish_timer <= 0.0:
+		_spawn_dish_scattered()
+		dish_timer = 3.5

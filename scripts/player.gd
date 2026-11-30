@@ -2,6 +2,7 @@ extends CharacterBody3D
 class_name Player
 
 signal shot
+signal interact
 signal died_request
 
 const SPEED := 3.2
@@ -24,6 +25,12 @@ var invuln := 0.0
 func _ready() -> void:
 	add_to_group("player")
 	position.y = PLAYER_H
+	# Interact action if missing
+	if not InputMap.has_action("interact"):
+		InputMap.add_action("interact")
+		var key := InputEventKey.new()
+		key.physical_keycode = KEY_E
+		InputMap.action_add_event("interact", key)
 
 
 func set_playing(active: bool) -> void:
@@ -51,6 +58,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			try_shoot()
 	if event.is_action_pressed("shoot"):
 		try_shoot()
+	if event.is_action_pressed("interact"):
+		interact.emit()
 
 
 func try_shoot() -> void:
@@ -83,24 +92,20 @@ func _physics_process(delta: float) -> void:
 	shoot_cd = maxf(0.0, shoot_cd - delta)
 	recoil = maxf(0.0, recoil - delta * 5.5)
 	invuln = maxf(0.0, invuln - delta)
-
 	if gun:
 		gun.position.z = recoil * 0.08
 		gun.rotation.x = -recoil * 0.18
-
 	if not can_control:
 		return
-
 	if Input.is_action_pressed("shoot"):
 		try_shoot()
-
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var wish := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
 	var horiz := Vector3(velocity.x, 0.0, velocity.z)
 	if wish.length() > 0.01:
 		horiz = horiz.move_toward(wish * SPEED, ACCEL * delta)
 		bob_phase += delta * (9.0 + horiz.length())
-		camera.position.y = 0.0 + sin(bob_phase) * 0.012
+		camera.position.y = sin(bob_phase) * 0.012
 		if gun:
 			gun.position.x = cos(bob_phase * 0.5) * 0.006
 		foot_t -= delta
@@ -110,14 +115,11 @@ func _physics_process(delta: float) -> void:
 	else:
 		horiz = horiz.move_toward(Vector3.ZERO, FRICTION * delta)
 		camera.position.y = move_toward(camera.position.y, 0.0, delta * 0.2)
-
 	velocity.x = horiz.x
 	velocity.z = horiz.z
 	velocity.y = 0.0
 	move_and_slide()
-	# Keep rat height
 	global_position.y = PLAYER_H
-
 	if invuln > 1.1:
 		camera.fov = lerpf(camera.fov, 82.0, 1.0 - exp(-8.0 * delta))
 	else:
