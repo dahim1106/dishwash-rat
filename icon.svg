@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="20" fill="#2f6f64"/>
+  <circle cx="64" cy="70" r="28" fill="#f6f3ec"/>
+  <circle cx="52" cy="48" r="10" fill="#f6f3ec"/>
+  <circle cx="76" cy="48" r="10" fill="#f6f3ec"/>
+  <circle cx="52" cy="48" r="4" fill="#f0b8b0"/>
+  <circle cx="76" cy="48" r="4" fill="#f0b8b0"/>
+  <circle cx="72" cy="68" r="3" fill="#2a241c"/>
+  <ellipse cx="84" cy="74" rx="5" ry="3" fill="#d66a52"/>
+  <text x="64" y="118" text-anchor="middle" font-size="14" fill="#f3eee4" font-family="sans-serif">설거쥐</text>
+</svg>

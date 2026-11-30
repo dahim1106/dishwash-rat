@@ -1,0 +1,21 @@
+[gd_scene load_steps=4 format=3 uid="uid://blastdishwash"]
+
+[ext_resource type="Script" path="res://scripts/blast.gd" id="1_blast"]
+
+[sub_resource type="SphereMesh" id="SphereMesh_1"]
+radius = 0.055
+height = 0.11
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_1"]
+radius = 0.08
+
+[node name="Blast" type="Area3D"]
+collision_layer = 8
+collision_mask = 4
+script = ExtResource("1_blast")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+mesh = SubResource("SphereMesh_1")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("SphereShape3D_1")

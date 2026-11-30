@@ -1,0 +1,11 @@
+[gd_scene load_steps=3 format=3 uid="uid://bqdishwashmain"]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="PackedScene" path="res://scenes/ui.tscn" id="2_ui"]
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="World" type="Node3D" parent="."]
+
+[node name="UI" parent="." instance=ExtResource("2_ui")]

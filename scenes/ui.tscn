@@ -1,0 +1,260 @@
+[gd_scene load_steps=2 format=3 uid="uid://bquidishwash"]
+
+[ext_resource type="Script" path="res://scripts/ui.gd" id="1_ui"]
+
+[node name="UI" type="CanvasLayer"]
+script = ExtResource("1_ui")
+
+[node name="Start" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Dim" type="ColorRect" parent="Start"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.78, 0.74, 0.68, 0.82)
+
+[node name="Center" type="VBoxContainer" parent="Start"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -280.0
+offset_top = -180.0
+offset_right = 280.0
+offset_bottom = 180.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="Mark" type="Label" parent="Start/Center"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.18, 0.44, 0.39, 1)
+theme_override_font_sizes/font_size = 16
+text = "흰 판자집에서의 설거지"
+horizontal_alignment = 1
+
+[node name="Brand" type="Label" parent="Start/Center"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.1, 0.25, 0.22, 1)
+theme_override_font_sizes/font_size = 72
+text = "설거'쥐'"
+horizontal_alignment = 1
+
+[node name="Tagline" type="Label" parent="Start/Center"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.48, 0.36, 0.24, 1)
+theme_override_font_sizes/font_size = 18
+text = "쥐구멍 너머로 물총을 쏘아 그릇을 씻어라.
+밖에는 인간과 덫이 기다린다."
+horizontal_alignment = 1
+
+[node name="PlayBtn" type="Button" parent="Start/Center"]
+custom_minimum_size = Vector2(200, 56)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_colors/font_color = Color(0.95, 0.93, 0.89, 1)
+theme_override_font_sizes/font_size = 28
+text = "PLAY"
+
+[node name="Hint" type="Label" parent="Start/Center"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.16, 0.14, 0.11, 0.65)
+theme_override_font_sizes/font_size = 14
+text = "WASD 이동 · 마우스 시야 · 클릭/Space 물총 · M 음소거 · Esc 잠금 해제"
+horizontal_alignment = 1
+
+[node name="HUD" type="Control" parent="."]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="ScoreChip" type="PanelContainer" parent="HUD"]
+layout_mode = 0
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 180.0
+offset_bottom = 64.0
+
+[node name="ScoreLabel" type="Label" parent="HUD/ScoreChip"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "SCORE  0"
+
+[node name="LivesChip" type="PanelContainer" parent="HUD"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -160.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = 64.0
+grow_horizontal = 0
+
+[node name="LivesLabel" type="Label" parent="HUD/LivesChip"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.42, 0.32, 1)
+theme_override_font_sizes/font_size = 22
+text = "LIFE  ●●●"
+horizontal_alignment = 2
+
+[node name="Toast" type="Label" parent="HUD"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -200.0
+offset_top = 72.0
+offset_right = 200.0
+offset_bottom = 112.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.9, 0.82, 0.4, 1)
+theme_override_font_sizes/font_size = 28
+horizontal_alignment = 1
+
+[node name="Alert" type="Label" parent="HUD"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -220.0
+offset_top = 110.0
+offset_right = 220.0
+offset_bottom = 140.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(1, 0.7, 0.62, 1)
+theme_override_font_sizes/font_size = 18
+horizontal_alignment = 1
+
+[node name="Crosshair" type="Control" parent="HUD"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -10.0
+offset_top = -10.0
+offset_right = 10.0
+offset_bottom = 10.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Ring" type="ColorRect" parent="HUD/Crosshair"]
+layout_mode = 0
+offset_right = 20.0
+offset_bottom = 20.0
+color = Color(0.95, 0.93, 0.89, 0.0)
+
+[node name="Dot" type="ColorRect" parent="HUD/Crosshair"]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 12.0
+offset_bottom = 12.0
+color = Color(0.84, 0.42, 0.32, 0.95)
+
+[node name="LockHint" type="Label" parent="HUD"]
+visible = false
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -140.0
+offset_top = -56.0
+offset_right = 140.0
+offset_bottom = -24.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_font_sizes/font_size = 16
+text = "클릭해서 다시 잠그기"
+horizontal_alignment = 1
+
+[node name="GameOver" type="Control" parent="."]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Dim2" type="ColorRect" parent="GameOver"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.1, 0.08, 0.05, 0.6)
+
+[node name="Box" type="VBoxContainer" parent="GameOver"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -220.0
+offset_top = -150.0
+offset_right = 220.0
+offset_bottom = 150.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="Kicker" type="Label" parent="GameOver/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.82, 0.4, 1)
+theme_override_font_sizes/font_size = 14
+text = "설거지 실패"
+horizontal_alignment = 1
+
+[node name="Title" type="Label" parent="GameOver/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.93, 0.89, 1)
+theme_override_font_sizes/font_size = 48
+text = "GAME OVER"
+horizontal_alignment = 1
+
+[node name="FinalScore" type="Label" parent="GameOver/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.93, 0.89, 1)
+theme_override_font_sizes/font_size = 24
+text = "SCORE  0"
+horizontal_alignment = 1
+
+[node name="Flavor" type="Label" parent="GameOver/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.88, 0.84, 0.85)
+theme_override_font_sizes/font_size = 18
+text = "덫에 걸렸다…"
+horizontal_alignment = 1
+
+[node name="RestartBtn" type="Button" parent="GameOver/Box"]
+custom_minimum_size = Vector2(220, 52)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 22
+text = "다시 설거지"
