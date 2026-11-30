@@ -4,8 +4,8 @@ var velocity := Vector3.ZERO
 var life := 1.05
 
 func launch(dir: Vector3) -> void:
+	# Gunshot SFX played by player.try_shoot() — avoid double report.
 	velocity = dir.normalized() * 22.0
-	AudioFx.shoot()
 
 
 func _ready() -> void:

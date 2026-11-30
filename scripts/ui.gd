@@ -15,6 +15,9 @@ signal restart_pressed
 @onready var final_score: Label = $GameOver/Box/FinalScore
 @onready var flavor: Label = $GameOver/Box/Flavor
 @onready var lock_hint: Label = $HUD/LockHint
+@onready var stamina_bar: ProgressBar = $HUD/StaminaBar
+@onready var wash_hint: Label = $HUD/WashHint
+@onready var controls_hint: Label = $HUD/ControlsHint
 
 var _toast_t := 0.0
 var _alert_t := 0.0
@@ -24,7 +27,25 @@ func _ready() -> void:
 	restart_btn.pressed.connect(func() -> void: restart_pressed.emit())
 	_style_cta(play_btn)
 	_style_cta(restart_btn)
+	_style_stamina()
 	show_start()
+
+
+func _style_stamina() -> void:
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.12, 0.12, 0.12, 0.55)
+	bg.corner_radius_top_left = 4
+	bg.corner_radius_top_right = 4
+	bg.corner_radius_bottom_left = 4
+	bg.corner_radius_bottom_right = 4
+	stamina_bar.add_theme_stylebox_override("background", bg)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.45, 0.78, 0.55, 0.95)
+	fill.corner_radius_top_left = 4
+	fill.corner_radius_top_right = 4
+	fill.corner_radius_bottom_left = 4
+	fill.corner_radius_bottom_right = 4
+	stamina_bar.add_theme_stylebox_override("fill", fill)
 
 
 func _style_cta(btn: Button) -> void:
@@ -90,6 +111,23 @@ func alert(msg: String) -> void:
 
 func set_lock_hint(v: bool) -> void:
 	lock_hint.visible = v
+
+
+func set_stamina(value: float, maximum: float) -> void:
+	stamina_bar.max_value = maximum
+	stamina_bar.value = value
+	var ratio := value / maximum if maximum > 0.0 else 0.0
+	var fill := stamina_bar.get_theme_stylebox("fill")
+	if fill is StyleBoxFlat:
+		(fill as StyleBoxFlat).bg_color = Color(0.85, 0.35, 0.3) if ratio < 0.25 else Color(0.45, 0.78, 0.55)
+
+
+func set_wash_hint(active: bool) -> void:
+	wash_hint.visible = active
+	if active:
+		controls_hint.text = "E 상호작용 · Shift 질주 · 클릭/Space 권총 세척"
+	else:
+		controls_hint.text = "E 상호작용 · Shift 질주 · 권총은 싱크대 세척 중에만"
 
 
 func _process(delta: float) -> void:

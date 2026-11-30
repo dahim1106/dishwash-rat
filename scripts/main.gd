@@ -245,13 +245,12 @@ func _build_tiny_nest() -> void:
 	_box(Vector3(0.08, 0.8, 1.2), Vector3(-8.0, 0.42, -5.3), mat_white_wood, nest) # against outer west
 	_box(Vector3(1.35, 0.8, 0.08), Vector3(-7.35, 0.42, -4.75), mat_white_wood, nest) # nest north
 	_box(Vector3(1.35, 0.8, 0.08), Vector3(-7.35, 0.42, -5.85), mat_white_wood, nest) # nest south (= against outer south)
-	# East wall of nest with ONE hole into kitchen
-	_box(Vector3(0.1, 0.8, 0.28), Vector3(-6.7, 0.42, -5.7), mat_white_wood, nest)
-	_box(Vector3(0.1, 0.8, 0.28), Vector3(-6.7, 0.42, -4.9), mat_white_wood, nest)
-	_box(Vector3(0.1, 0.22, 0.85), Vector3(-6.7, 0.74, -5.3), mat_white_wood, nest) # lintel
-	_box(Vector3(0.1, 0.1, 0.85), Vector3(-6.7, 0.08, -5.3), mat_white_wood, nest) # sill
+	# East wall of nest — leave center open for arched hole (jambs + sill only)
+	_box(Vector3(0.1, 0.8, 0.22), Vector3(-6.7, 0.42, -5.78), mat_white_wood, nest)
+	_box(Vector3(0.1, 0.8, 0.22), Vector3(-6.7, 0.42, -4.82), mat_white_wood, nest)
+	_box(Vector3(0.1, 0.1, 0.95), Vector3(-6.7, 0.08, -5.3), mat_white_wood, nest) # sill
 
-	_add_single_hole(HOLE_POS, nest)
+	_add_arched_hole(HOLE_POS, nest)
 	_box(Vector3(0.4, 0.08, 0.3), Vector3(-7.55, 0.1, -5.45), mat_rug, nest, false)
 
 	var spot := SpotLight3D.new()
@@ -264,27 +263,55 @@ func _build_tiny_nest() -> void:
 	nest.add_child(spot)
 
 
-func _add_single_hole(origin: Vector3, parent: Node) -> void:
+## Exactly ONE arched rat hole (archway silhouette) nest ↔ kitchen.
+func _add_arched_hole(origin: Vector3, parent: Node) -> void:
 	var g := Node3D.new()
+	g.name = "ArchedHole"
 	g.position = origin
-	g.rotation.y = PI * 0.5 # tunnel along +X into house
 	parent.add_child(g)
-	var open_w := 0.8
-	var open_h := 0.65
-	var depth := 0.7
-	for part in [
-		[Vector3(open_w + 0.14, 0.08, depth), Vector3(0, open_h * 0.5 + 0.04, -depth * 0.5)],
-		[Vector3(open_w + 0.14, 0.08, depth), Vector3(0, -open_h * 0.5 - 0.04, -depth * 0.5)],
-		[Vector3(0.08, open_h, depth), Vector3(-open_w * 0.5 - 0.04, 0, -depth * 0.5)],
-		[Vector3(0.08, open_h, depth), Vector3(open_w * 0.5 + 0.04, 0, -depth * 0.5)],
-	]:
-		var mi := MeshInstance3D.new()
-		var mesh := BoxMesh.new()
-		mesh.size = part[0]
-		mi.mesh = mesh
-		mi.material_override = mat_beam
-		mi.position = part[1]
-		g.add_child(mi)
+
+	# CSG wall slab with rectangular body + semicircle crown subtracted → arch
+	var combiner := CSGCombiner3D.new()
+	combiner.use_collision = false
+	var slab := CSGBox3D.new()
+	slab.size = Vector3(0.55, 1.0, 1.15)
+	slab.material = mat_beam
+	combiner.add_child(slab)
+	# Lower rectangular opening
+	var cut_rect := CSGBox3D.new()
+	cut_rect.operation = CSGShape3D.OPERATION_SUBTRACTION
+	cut_rect.size = Vector3(0.75, 0.52, 0.72)
+	cut_rect.position = Vector3(0, -0.14, 0)
+	combiner.add_child(cut_rect)
+	# Semicircular arch crown
+	var cut_cyl := CSGCylinder3D.new()
+	cut_cyl.operation = CSGShape3D.OPERATION_SUBTRACTION
+	cut_cyl.radius = 0.36
+	cut_cyl.height = 0.75
+	cut_cyl.position = Vector3(0, 0.12, 0)
+	cut_cyl.rotation_degrees = Vector3(0, 0, 90) # axis through wall (X)
+	combiner.add_child(cut_cyl)
+	g.add_child(combiner)
+
+	# Thin tunnel depth rings (visual) along +X into kitchen
+	for i in 3:
+		var ring := MeshInstance3D.new()
+		ring.mesh = TorusMesh.new()
+		(ring.mesh as TorusMesh).inner_radius = 0.34
+		(ring.mesh as TorusMesh).outer_radius = 0.40
+		ring.material_override = mat_beam
+		ring.rotation.y = PI * 0.5
+		ring.position = Vector3(0.12 + i * 0.18, 0.05, 0)
+		ring.scale = Vector3(1.0, 1.15, 1.0)
+		g.add_child(ring)
+
+	# Collision jambs / sill / arch crown (opening stays clear)
+	_box(Vector3(0.5, 0.85, 0.18), Vector3(origin.x, 0.45, origin.z - 0.48), mat_beam, parent)
+	_box(Vector3(0.5, 0.85, 0.18), Vector3(origin.x, 0.45, origin.z + 0.48), mat_beam, parent)
+	_box(Vector3(0.5, 0.12, 0.95), Vector3(origin.x, 0.08, origin.z), mat_beam, parent)
+	# Arch keystone / crown collision (above opening)
+	_box(Vector3(0.5, 0.18, 0.95), Vector3(origin.x, 0.78, origin.z), mat_beam, parent)
+
 	hole_positions.clear()
 	hole_positions.append(origin)
 
@@ -297,10 +324,13 @@ func _spawn_player() -> void:
 	player.shot.connect(_on_player_shot)
 	if player.has_signal("interact"):
 		player.interact.connect(_on_player_interact)
+	if player.has_signal("stamina_changed"):
+		player.stamina_changed.connect(ui.set_stamina)
 	_build_pistol(player)
 
 
 func _build_pistol(p: Node) -> void:
+	## One-handed FP pistol — single right paw gripping the frame.
 	var gun: Node3D = p.get_node("Camera3D/Gun")
 	var body: MeshInstance3D = gun.get_node("Body")
 	for c in gun.get_children():
@@ -310,49 +340,61 @@ func _build_pistol(p: Node) -> void:
 	var slide_mat: StandardMaterial3D = PbrFactory.metal_gun_slide()
 	var grip_mat: StandardMaterial3D = PbrFactory.polymer_grip()
 	body.mesh = BoxMesh.new()
-	(body.mesh as BoxMesh).size = Vector3(0.055, 0.08, 0.22)
+	(body.mesh as BoxMesh).size = Vector3(0.048, 0.07, 0.20)
 	body.material_override = metal
 	var slide := MeshInstance3D.new()
 	slide.mesh = BoxMesh.new()
-	(slide.mesh as BoxMesh).size = Vector3(0.052, 0.045, 0.2)
+	(slide.mesh as BoxMesh).size = Vector3(0.046, 0.04, 0.18)
 	slide.material_override = slide_mat
-	slide.position = Vector3(0, 0.04, -0.02)
+	slide.position = Vector3(0, 0.035, -0.02)
 	gun.add_child(slide)
 	var barrel := MeshInstance3D.new()
 	barrel.mesh = CylinderMesh.new()
-	(barrel.mesh as CylinderMesh).top_radius = 0.012
-	(barrel.mesh as CylinderMesh).bottom_radius = 0.014
-	(barrel.mesh as CylinderMesh).height = 0.16
+	(barrel.mesh as CylinderMesh).top_radius = 0.011
+	(barrel.mesh as CylinderMesh).bottom_radius = 0.013
+	(barrel.mesh as CylinderMesh).height = 0.15
 	barrel.rotation.x = PI * 0.5
-	barrel.position = Vector3(0, 0.035, -0.2)
+	barrel.position = Vector3(0, 0.03, -0.18)
 	barrel.material_override = metal
 	gun.add_child(barrel)
 	var grip := MeshInstance3D.new()
 	grip.mesh = BoxMesh.new()
-	(grip.mesh as BoxMesh).size = Vector3(0.048, 0.12, 0.07)
+	(grip.mesh as BoxMesh).size = Vector3(0.042, 0.11, 0.06)
 	grip.material_override = grip_mat
-	grip.position = Vector3(0, -0.08, 0.04)
-	grip.rotation.x = deg_to_rad(12)
+	grip.position = Vector3(0, -0.075, 0.035)
+	grip.rotation.x = deg_to_rad(14)
 	gun.add_child(grip)
 	var mag := MeshInstance3D.new()
 	mag.mesh = BoxMesh.new()
-	(mag.mesh as BoxMesh).size = Vector3(0.035, 0.08, 0.045)
+	(mag.mesh as BoxMesh).size = Vector3(0.03, 0.07, 0.04)
 	mag.material_override = metal
-	mag.position = Vector3(0, -0.12, 0.02)
+	mag.position = Vector3(0, -0.11, 0.02)
 	gun.add_child(mag)
+	# ONE paw wrapping the grip (right hand)
 	var paw_mat := StandardMaterial3D.new()
 	paw_mat.albedo_color = Color(0.93, 0.9, 0.86)
 	paw_mat.roughness = 0.55
-	for ox in [-0.04, 0.045]:
-		var paw := MeshInstance3D.new()
-		paw.mesh = SphereMesh.new()
-		(paw.mesh as SphereMesh).radius = 0.035
-		paw.scale = Vector3(1.0, 0.7, 1.2)
-		paw.position = Vector3(ox, -0.09, 0.0)
-		paw.material_override = paw_mat
-		gun.add_child(paw)
-	gun.get_node("Muzzle").position = Vector3(0, 0.035, -0.3)
-	gun.position = Vector3(0.16, -0.14, -0.32)
+	var paw := MeshInstance3D.new()
+	paw.name = "RightPaw"
+	paw.mesh = SphereMesh.new()
+	(paw.mesh as SphereMesh).radius = 0.038
+	paw.scale = Vector3(1.15, 0.75, 1.35)
+	paw.position = Vector3(0.02, -0.08, 0.02)
+	paw.material_override = paw_mat
+	gun.add_child(paw)
+	for tip_x in [-0.01, 0.025, 0.05]:
+		var tip := MeshInstance3D.new()
+		tip.mesh = CapsuleMesh.new()
+		(tip.mesh as CapsuleMesh).radius = 0.012
+		(tip.mesh as CapsuleMesh).height = 0.05
+		tip.material_override = paw_mat
+		tip.rotation.x = deg_to_rad(70)
+		tip.position = Vector3(tip_x, -0.055, -0.02)
+		gun.add_child(tip)
+	gun.get_node("Muzzle").position = Vector3(0, 0.03, -0.28)
+	gun.position = Vector3(0.22, -0.16, -0.34)
+	gun.rotation_degrees = Vector3(-2, 6, 8)
+	gun.visible = false
 
 
 func _spawn_human() -> void:
@@ -432,8 +474,10 @@ func _try_drop_at_sink() -> void:
 		carried_dish.place_at_sink(drop)
 	else:
 		carried_dish.global_position = drop
-	ui.toast("싱크대 배치 — 쏴서 세척!")
+	ui.toast("싱크대 배치 — 권총 꺼내 세척!")
+	ui.alert("싱크대에서만 권총 · 클릭/Space 사격")
 	carried_dish = null
+	_update_pistol_context()
 
 
 func _on_dish_cleaned(points: int) -> void:
@@ -446,7 +490,11 @@ func _on_dish_cleaned(points: int) -> void:
 
 
 func _on_player_shot() -> void:
-	if player and player.global_position.distance_to(HOLE_POS) < 1.8 and human:
+	# Firing only happens while armed at sink; still alerts human nearby
+	if player and player.global_position.distance_to(HOLE_POS) < 3.5 and human:
+		human.notify_shot_near_hole()
+		ui.alert("들켰다!")
+	elif player and human and player.global_position.distance_to(human.global_position) < 8.0:
 		human.notify_shot_near_hole()
 		ui.alert("들켰다!")
 
@@ -469,7 +517,7 @@ func _on_trap_caught(_kind: int) -> void:
 
 
 func _on_grab() -> void:
-	_hurt("큰 손!")
+	_hurt("손이 잡았다!")
 
 
 func _hurt(reason: String) -> void:
@@ -499,7 +547,7 @@ func _start_game() -> void:
 	ui.set_score(0)
 	ui.set_lives(3)
 	ui.show_playing()
-	ui.alert("탐색 → 그릇 줍기(E) → 싱크대 → 사격 세척")
+	ui.alert("E 집기 · 싱크대에 놓고 · 권총 세척 · Shift 질주")
 	state = State.PLAYING
 	for c in dishes_root.get_children():
 		c.queue_free()
@@ -508,7 +556,9 @@ func _start_game() -> void:
 	if player:
 		player.global_position = PLAYER_SPAWN
 		player.rotation = Vector3(0, deg_to_rad(90), 0) # face toward hole / house
+		player.stamina = player.STAMINA_MAX
 		player.set_playing(true)
+		player.set_pistol_armed(false)
 	if human:
 		human.global_position = Vector3(2.0, 0, -2.0)
 		human.mode = 0
@@ -522,6 +572,26 @@ func _game_over() -> void:
 	ui.show_game_over(score, FLAVORS[randi() % FLAVORS.size()])
 
 
+func _dishes_at_sink() -> int:
+	var n := 0
+	if dishes_root == null:
+		return 0
+	for d in dishes_root.get_children():
+		if bool(d.get("at_sink")) and int(d.get("hp")) > 0:
+			n += 1
+	return n
+
+
+func _update_pistol_context() -> void:
+	if player == null or state != State.PLAYING:
+		return
+	var near_sink := player.global_position.distance_to(SINK_POS) <= SINK_RADIUS + 0.55
+	var wash_active := near_sink and _dishes_at_sink() > 0
+	if player.has_method("set_pistol_armed"):
+		player.set_pistol_armed(wash_active)
+	ui.set_wash_hint(wash_active)
+
+
 func _process(delta: float) -> void:
 	if state == State.START and player:
 		var t := Time.get_ticks_msec() * 0.001
@@ -532,6 +602,7 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("toggle_mute"):
 		AudioFx.toggle_mute()
 	ui.set_lock_hint(Input.mouse_mode != Input.MOUSE_MODE_CAPTURED)
+	_update_pistol_context()
 
 	# Keep some dishes in house
 	dish_timer -= delta

@@ -56,8 +56,8 @@ horizontal_alignment = 1
 layout_mode = 2
 theme_override_colors/font_color = Color(0.48, 0.36, 0.24, 1)
 theme_override_font_sizes/font_size = 18
-text = "그릇을 모아 싱크대로 — 권총으로 세척하라.
-작은 쥐구멍 너머, 인간과 덫이 있다."
+text = "사람 집을 누비며 그릇을 모아 싱크대로.
+싱크대에서만 권총을 꺼내 세척하라."
 horizontal_alignment = 1
 
 [node name="PlayBtn" type="Button" parent="Start/Center"]
@@ -72,7 +72,8 @@ text = "PLAY"
 layout_mode = 2
 theme_override_colors/font_color = Color(0.16, 0.14, 0.11, 0.65)
 theme_override_font_sizes/font_size = 14
-text = "WASD 이동 · E 집기/놓기 · 클릭/Space 권총 · M 음소거 · Esc 해제"
+text = "WASD 이동 · Shift 질주(스태미나) · E 집기/놓기
+싱크대 세척 시 클릭/Space 권총 · M 음소거 · Esc 해제"
 horizontal_alignment = 1
 
 [node name="HUD" type="Control" parent="."]
@@ -172,6 +173,57 @@ offset_right = 12.0
 offset_bottom = 12.0
 color = Color(0.84, 0.42, 0.32, 0.95)
 
+[node name="StaminaBar" type="ProgressBar" parent="HUD"]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -120.0
+offset_top = -52.0
+offset_right = 120.0
+offset_bottom = -36.0
+grow_horizontal = 2
+grow_vertical = 0
+max_value = 100.0
+value = 100.0
+show_percentage = false
+
+[node name="ControlsHint" type="Label" parent="HUD"]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -280.0
+offset_top = -32.0
+offset_right = 280.0
+offset_bottom = -8.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.95, 0.93, 0.89, 0.75)
+theme_override_font_sizes/font_size = 13
+text = "E 상호작용 · Shift 질주 · 권총은 싱크대 세척 중에만"
+horizontal_alignment = 1
+
+[node name="WashHint" type="Label" parent="HUD"]
+visible = false
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -180.0
+offset_top = 140.0
+offset_right = 180.0
+offset_bottom = 168.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.55, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "권총 장전 — 클릭/Space 세척"
+horizontal_alignment = 1
+
 [node name="LockHint" type="Label" parent="HUD"]
 visible = false
 layout_mode = 1
@@ -181,9 +233,9 @@ anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
 offset_left = -140.0
-offset_top = -56.0
+offset_top = -80.0
 offset_right = 140.0
-offset_bottom = -24.0
+offset_bottom = -56.0
 grow_horizontal = 2
 grow_vertical = 0
 theme_override_font_sizes/font_size = 16
