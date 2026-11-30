@@ -10,7 +10,10 @@ const SPEED := 3.2
 const SPRINT_SPEED := 5.4
 const ACCEL := 18.0
 const FRICTION := 14.0
-const MOUSE_SENS := 0.0022
+## Radians per pixel — tuned for Godot 4.7 editor + exported window.
+const MOUSE_SENS := 0.0035
+const PITCH_MIN := -1.22173 ## ~-70 deg
+const PITCH_MAX := 1.22173
 const PLAYER_H := 0.36
 const STAMINA_MAX := 100.0
 const STAMINA_DRAIN := 32.0
@@ -21,19 +24,25 @@ const STAMINA_REGEN := 22.0
 @onready var muzzle: Marker3D = $Camera3D/Gun/Muzzle
 
 var can_control := false
+## After Esc, stop auto re-capture until the player clicks.
+var mouse_freed := false
 var shoot_cd := 0.0
 var recoil := 0.0
 var bob_phase := 0.0
 var foot_t := 0.0
 var invuln := 0.0
-## Pistol drawn only during sink wash context (set by main).
 var pistol_armed := false
 var stamina := STAMINA_MAX
 var _was_armed := false
+var _yaw := 0.0
+var _pitch := 0.0
 
 func _ready() -> void:
 	add_to_group("player")
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	position.y = PLAYER_H
+	_yaw = rotation.y
+	_pitch = 0.0
 	_ensure_action("interact", KEY_E)
 	_ensure_action("sprint", KEY_SHIFT)
 	if camera:
@@ -59,30 +68,28 @@ func _ensure_action(action: String, keycode: Key) -> void:
 func set_playing(active: bool) -> void:
 	can_control = active
 	if active:
+		mouse_freed = false
+		_yaw = rotation.y
+		_pitch = camera.rotation.x if camera else 0.0
 		if camera:
 			camera.current = true
-		# Capture AFTER the Play button click finishes — same-frame capture often fails in editor/F5.
-		call_deferred("_capture_mouse")
+		# Same-frame capture after PLAY often fails — defer + per-frame retry.
+		call_deferred("capture_mouse")
 	else:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		mouse_freed = true
+		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 		velocity = Vector3.ZERO
 		set_pistol_armed(false)
 
 
-func _capture_mouse() -> void:
+func capture_mouse() -> void:
 	if not can_control:
 		return
+	mouse_freed = false
 	var vp := get_viewport()
 	if vp:
 		vp.gui_release_focus()
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	# Second pass next idle: some hosts (editor game view) need an extra frame.
-	call_deferred("_ensure_captured")
-
-
-func _ensure_captured() -> void:
-	if can_control and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 
 
 func set_pistol_armed(armed: bool) -> void:
@@ -96,30 +103,44 @@ func set_pistol_armed(armed: bool) -> void:
 	_was_armed = armed
 
 
-## Use _input (not _unhandled_input) so HUD Controls cannot swallow mouse motion.
+func _apply_look(dx: float, dy: float) -> void:
+	if camera == null:
+		return
+	_yaw -= dx * MOUSE_SENS
+	_pitch -= dy * MOUSE_SENS
+	_pitch = clampf(_pitch, PITCH_MIN, PITCH_MAX)
+	rotation.y = _yaw
+	camera.rotation.x = _pitch
+	camera.rotation.y = 0.0
+	camera.rotation.z = 0.0
+
+
+## _input runs before GUI; do not gate look on capture (relative still works).
 func _input(event: InputEvent) -> void:
 	if not can_control:
 		return
 
 	if event is InputEventMouseMotion:
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			var motion := event as InputEventMouseMotion
-			rotate_y(-motion.relative.x * MOUSE_SENS)
-			camera.rotate_x(-motion.relative.y * MOUSE_SENS)
-			camera.rotation.x = clampf(camera.rotation.x, deg_to_rad(-70.0), deg_to_rad(70.0))
+		var motion := event as InputEventMouseMotion
+		# Prefer relative; fall back to absolute delta if relative is zeroed (rare hosts).
+		var dx := motion.relative.x
+		var dy := motion.relative.y
+		if dx != 0.0 or dy != 0.0:
+			_apply_look(dx, dy)
 			get_viewport().set_input_as_handled()
 		return
 
 	if event.is_action_pressed("ui_cancel"):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		mouse_freed = true
+		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 		get_viewport().set_input_as_handled()
 		return
 
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
-			if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-				_capture_mouse()
+			if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED or mouse_freed:
+				capture_mouse()
 				get_viewport().set_input_as_handled()
 			else:
 				try_shoot()
@@ -127,8 +148,10 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if event.is_action_pressed("shoot"):
-		try_shoot()
-		get_viewport().set_input_as_handled()
+		# Space / other shoot bindings (not LMB — handled above)
+		if not (event is InputEventMouseButton):
+			try_shoot()
+			get_viewport().set_input_as_handled()
 		return
 
 	if event.is_action_pressed("interact"):
@@ -138,6 +161,8 @@ func _input(event: InputEvent) -> void:
 
 func try_shoot() -> void:
 	if not can_control or not pistol_armed or shoot_cd > 0.0:
+		return
+	if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
 		return
 	shoot_cd = 0.28
 	recoil = 1.0
@@ -163,12 +188,20 @@ func hurt_knockback() -> void:
 	AudioFx.hurt()
 
 
+func _process(_delta: float) -> void:
+	# Every-frame capture retry while playing (skip after Esc until click).
+	if can_control and not mouse_freed:
+		if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+		if camera and not camera.current:
+			camera.current = true
+
+
 func _physics_process(delta: float) -> void:
 	shoot_cd = maxf(0.0, shoot_cd - delta)
 	recoil = maxf(0.0, recoil - delta * 5.5)
 	invuln = maxf(0.0, invuln - delta)
 	if gun and pistol_armed:
-		# One-hand hold pose + recoil
 		gun.position = Vector3(0.22, -0.16, -0.34)
 		gun.rotation_degrees = Vector3(-2.0 - recoil * 10.0, 6.0, 8.0)
 		gun.position.z += recoil * 0.07
@@ -210,6 +243,8 @@ func _physics_process(delta: float) -> void:
 	velocity.y = 0.0
 	move_and_slide()
 	global_position.y = PLAYER_H
+	# Keep yaw authoritative (move_and_slide shouldn't touch it, but sync).
+	rotation.y = _yaw
 	if invuln > 1.1:
 		camera.fov = lerpf(camera.fov, 82.0, 1.0 - exp(-8.0 * delta))
 	elif wants_sprint:

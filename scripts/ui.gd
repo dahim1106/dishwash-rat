@@ -23,12 +23,21 @@ var _toast_t := 0.0
 var _alert_t := 0.0
 
 func _ready() -> void:
-	play_btn.pressed.connect(func() -> void: play_pressed.emit())
-	restart_btn.pressed.connect(func() -> void: restart_pressed.emit())
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	play_btn.pressed.connect(_on_play_pressed)
+	restart_btn.pressed.connect(_on_restart_pressed)
 	_style_cta(play_btn)
 	_style_cta(restart_btn)
 	_style_stamina()
 	show_start()
+
+
+func _on_play_pressed() -> void:
+	play_pressed.emit()
+
+
+func _on_restart_pressed() -> void:
+	restart_pressed.emit()
 
 
 func _style_stamina() -> void:
@@ -68,38 +77,49 @@ func _style_cta(btn: Button) -> void:
 
 func show_start() -> void:
 	start_panel.visible = true
+	start_panel.process_mode = Node.PROCESS_MODE_ALWAYS
 	start_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_set_mouse_filters(start_panel, Control.MOUSE_FILTER_STOP)
+	# Dim still stops so PLAY receives clicks; labels can ignore.
 	hud.visible = false
 	game_over.visible = false
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
 
 func show_playing() -> void:
+	# Fully disable start overlay so it cannot steal input after PLAY.
 	start_panel.visible = false
-	# Start overlay must not keep focus or eat clicks after PLAY.
 	start_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	start_panel.process_mode = Node.PROCESS_MODE_DISABLED
+	_set_mouse_filters(start_panel, Control.MOUSE_FILTER_IGNORE)
 	if get_viewport():
 		get_viewport().gui_release_focus()
 	hud.visible = true
 	game_over.visible = false
+	game_over.process_mode = Node.PROCESS_MODE_DISABLED
 	lock_hint.visible = false
-	_ignore_mouse_recursive(hud)
-
-
-func _ignore_mouse_recursive(node: Node) -> void:
-	if node is Control:
-		(node as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for child in node.get_children():
-		_ignore_mouse_recursive(child)
+	_set_mouse_filters(hud, Control.MOUSE_FILTER_IGNORE)
 
 
 func show_game_over(score: int, text: String) -> void:
 	hud.visible = false
 	game_over.visible = true
+	game_over.process_mode = Node.PROCESS_MODE_ALWAYS
 	game_over.mouse_filter = Control.MOUSE_FILTER_STOP
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_set_mouse_filters(game_over, Control.MOUSE_FILTER_STOP)
+	# Keep restart button clickable
+	if restart_btn:
+		restart_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	final_score.text = "SCORE  %d" % score
 	flavor.text = text
+
+
+func _set_mouse_filters(node: Node, mode: Control.MouseFilter) -> void:
+	if node is Control:
+		(node as Control).mouse_filter = mode
+	for child in node.get_children():
+		_set_mouse_filters(child, mode)
 
 
 func set_score(v: int) -> void:

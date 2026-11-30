@@ -604,7 +604,10 @@ func _process(delta: float) -> void:
 		return
 	if Input.is_action_just_pressed("toggle_mute"):
 		AudioFx.toggle_mute()
-	ui.set_lock_hint(Input.mouse_mode != Input.MOUSE_MODE_CAPTURED)
+	var unlocked := Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED
+	if player:
+		unlocked = unlocked or player.mouse_freed
+	ui.set_lock_hint(unlocked)
 	_update_pistol_context()
 
 	# Keep some dishes in house
