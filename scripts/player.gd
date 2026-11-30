@@ -7,11 +7,11 @@ signal died_request
 signal stamina_changed(value: float, maximum: float)
 signal capture_finished
 
-const SPEED := 1.05
-const SPRINT_SPEED := 1.85
-const ACCEL := 10.0
-const FRICTION := 12.0
-const JUMP_VELOCITY := 3.6
+const SPEED := 0.82
+const SPRINT_SPEED := 1.35
+const ACCEL := 9.0
+const FRICTION := 11.0
+const JUMP_VELOCITY := 3.2
 const GRAVITY := 16.0
 const MOUSE_SENS := 0.0035
 const PITCH_MIN := -1.22173

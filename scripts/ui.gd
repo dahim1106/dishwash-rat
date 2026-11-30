@@ -9,7 +9,7 @@ signal restart_pressed
 @onready var play_btn: Button = $Start/Center/PlayBtn
 @onready var restart_btn: Button = $GameOver/Box/RestartBtn
 @onready var score_label: Label = $HUD/ScoreChip/ScoreLabel
-@onready var lives_label: Label = $HUD/LivesChip/LivesLabel
+@onready var lives_chip: Control = $HUD/LivesChip
 @onready var toast_label: Label = $HUD/Toast
 @onready var alert_label: Label = $HUD/Alert
 @onready var final_score: Label = $GameOver/Box/FinalScore
@@ -29,6 +29,8 @@ func _ready() -> void:
 	_style_cta(play_btn)
 	_style_cta(restart_btn)
 	_style_stamina()
+	if lives_chip:
+		lives_chip.visible = false
 	show_start()
 
 
@@ -124,13 +126,6 @@ func _set_mouse_filters(node: Node, mode: Control.MouseFilter) -> void:
 
 func set_score(v: int) -> void:
 	score_label.text = "SCORE  %d" % v
-
-
-func set_lives(v: int) -> void:
-	var filled := ""
-	for i in 3:
-		filled += "●" if i < v else "○"
-	lives_label.text = "LIFE  " + filled
 
 
 func toast(msg: String) -> void:

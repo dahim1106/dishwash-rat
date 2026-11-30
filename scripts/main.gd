@@ -4,7 +4,6 @@ extends Node3D
 
 enum State { START, PLAYING, OVER }
 
-const FLAVORS := ["치즈 덫이 딱!", "인간의 큰 손이…", "끈끈이에 발 묶임", "설거지하다 들켰다"]
 ## Spawn in nest bedroom (annex west of human kitchen)
 const PLAYER_SPAWN := Vector3(-10.3, 0.36, -5.0)
 ## Wash station = nest kitchen sink (NOT the human kitchen sink)
@@ -13,7 +12,7 @@ const WASH_SINK_RADIUS := 0.95
 const WASH_DROP_Y := 0.40
 ## Decorative human kitchen sink (props only)
 const HUMAN_SINK_POS := Vector3(-3.2, 0.0, -4.2)
-const HOLE_POS := Vector3(-8.0, 0.42, -5.2) ## arched doorway nest ↔ human kitchen
+const HOLE_POS := Vector3(-8.05, 0.36, -5.2) ## arched doorway nest ↔ human kitchen (bridged)
 const NEST_MIRROR_POS := Vector3(-10.85, 0.45, -5.0)
 const CAPTURE_MAX_SEC := 3.5
 
@@ -22,7 +21,6 @@ const CAPTURE_MAX_SEC := 3.5
 
 var state: State = State.START
 var score := 0
-var lives := 3
 var combo := 0
 var dish_timer := 0.0
 var player: CharacterBody3D
@@ -176,10 +174,12 @@ func _build_human_house() -> void:
 	_box(Vector3(16.2, 2.9, 0.25), Vector3(0, 1.4, 6.1), mat_white_wood) # north
 	_box(Vector3(16.2, 2.9, 0.25), Vector3(0, 1.4, -6.1), mat_white_wood) # south
 	_box(Vector3(0.25, 2.9, 12.2), Vector3(8.1, 1.4, 0), mat_white_wood) # east
-	# West wall with gap around HOLE_POS (z ≈ -5.2, open ~0.9m for arch)
-	_box(Vector3(0.25, 2.9, 10.4), Vector3(-8.1, 1.4, 0.9), mat_white_wood) # z -4.3..6.1
-	_box(Vector3(0.25, 2.9, 0.55), Vector3(-8.1, 1.4, -5.95), mat_white_wood) # z -6.225..-5.675
-	_box(Vector3(0.25, 1.85, 1.05), Vector3(-8.1, 2.0, -5.2), mat_white_wood) # lintel over arch
+	# West wall with gap around HOLE_POS (z ≈ -5.2, open ~0.95m for arch)
+	_box(Vector3(0.25, 2.9, 10.35), Vector3(-8.1, 1.4, 0.925), mat_white_wood) # z -4.25..6.1
+	_box(Vector3(0.25, 2.9, 0.5), Vector3(-8.1, 1.4, -5.975), mat_white_wood) # z -6.225..-5.725
+	_box(Vector3(0.25, 1.9, 1.1), Vector3(-8.1, 2.05, -5.2), mat_white_wood) # lintel over arch
+	# Continuous kitchen floor lip into the hole (joins nest tunnel)
+	_box(Vector3(0.9, 0.06, 0.95), Vector3(-7.55, -0.03, -5.2), mat_tile, null, false)
 
 	# Interior partitions
 	# Kitchen | Living (x=0, z -6..-1) with doorway
@@ -235,35 +235,35 @@ func _build_human_house() -> void:
 
 
 ## Multi-room rat nest annex west of human kitchen: Living / Kitchen / Bedroom + ONE arched hole.
+## Geometry is continuous: nest floor → tunnel floor → kitchen lip (no floating gap).
 func _build_tiny_nest() -> void:
 	var nest := Node3D.new()
 	nest.name = "RatNest"
 	world.add_child(nest)
 
-	# Footprint ≈ x -11.2..-8.15, z -7.0..-4.3, ceil 0.95
-	# Floors
-	_box(Vector3(3.1, 0.05, 2.75), Vector3(-9.7, 0.025, -5.65), mat_oak, nest)
-	_box(Vector3(3.15, 0.05, 2.8), Vector3(-9.7, 0.95, -5.65), mat_white_wood, nest) # ceil
+	# Footprint ≈ x -11.2..-8.1, z -7.0..-4.3, ceil 0.95 — east edge abuts house west wall
+	_box(Vector3(3.2, 0.05, 2.75), Vector3(-9.65, 0.025, -5.65), mat_oak, nest)
+	_box(Vector3(3.25, 0.05, 2.8), Vector3(-9.65, 0.95, -5.65), mat_white_wood, nest) # ceil
 	# Outer shell
 	_box(Vector3(0.08, 0.95, 2.8), Vector3(-11.25, 0.48, -5.65), mat_white_wood, nest) # west
-	_box(Vector3(3.2, 0.95, 0.08), Vector3(-9.7, 0.48, -7.05), mat_white_wood, nest) # south
-	_box(Vector3(3.2, 0.95, 0.08), Vector3(-9.7, 0.48, -4.25), mat_white_wood, nest) # north
-	# East face against house — opening only at arch (jambs handled by arch)
-	_box(Vector3(0.08, 0.95, 0.85), Vector3(-8.15, 0.48, -4.55), mat_white_wood, nest)
-	_box(Vector3(0.08, 0.95, 0.85), Vector3(-8.15, 0.48, -6.75), mat_white_wood, nest)
-	_box(Vector3(0.08, 0.35, 1.15), Vector3(-8.15, 0.78, -5.2), mat_white_wood, nest) # east lintel
+	_box(Vector3(3.25, 0.95, 0.08), Vector3(-9.65, 0.48, -7.05), mat_white_wood, nest) # south
+	_box(Vector3(3.25, 0.95, 0.08), Vector3(-9.65, 0.48, -4.25), mat_white_wood, nest) # north
+	# East face flush with house west wall (x≈-8.1); gap only at arch
+	_box(Vector3(0.1, 0.95, 0.9), Vector3(-8.1, 0.48, -4.5), mat_white_wood, nest)
+	_box(Vector3(0.1, 0.95, 0.9), Vector3(-8.1, 0.48, -6.8), mat_white_wood, nest)
+	_box(Vector3(0.1, 0.32, 1.05), Vector3(-8.1, 0.8, -5.2), mat_white_wood, nest) # east lintel
+	# Floor bridge nest → arch → kitchen (continuous walk surface)
+	_box(Vector3(1.15, 0.04, 0.85), Vector3(-8.35, 0.02, -5.2), mat_oak, nest, false)
 
 	# Interior partitions — Living | Kitchen | Bedroom
-	# Living (west): x -11.2..-9.7 · Kitchen (east-south): -9.7..-8.2, z -7.0..-5.5 · Bedroom (east-north): -9.7..-8.2, z -5.5..-4.3
-	_box(Vector3(0.07, 0.9, 1.0), Vector3(-9.7, 0.45, -6.5), mat_plaster, nest) # living/kitchen wall south
-	_box(Vector3(0.07, 0.9, 0.7), Vector3(-9.7, 0.45, -4.7), mat_plaster, nest) # living/bedroom wall north
-	_box(Vector3(0.07, 0.35, 0.55), Vector3(-9.7, 0.78, -5.5), mat_plaster, nest) # doorway lintel living↔east
-	_box(Vector3(1.2, 0.9, 0.07), Vector3(-8.9, 0.45, -5.5), mat_plaster, nest) # kitchen | bedroom
-	_box(Vector3(0.45, 0.35, 0.07), Vector3(-9.55, 0.78, -5.5), mat_plaster, nest) # door lintel kit↔bed
+	_box(Vector3(0.07, 0.9, 1.0), Vector3(-9.7, 0.45, -6.5), mat_plaster, nest)
+	_box(Vector3(0.07, 0.9, 0.7), Vector3(-9.7, 0.45, -4.7), mat_plaster, nest)
+	_box(Vector3(0.07, 0.35, 0.55), Vector3(-9.7, 0.78, -5.5), mat_plaster, nest)
+	_box(Vector3(1.2, 0.9, 0.07), Vector3(-8.9, 0.45, -5.5), mat_plaster, nest)
+	_box(Vector3(0.45, 0.35, 0.07), Vector3(-9.55, 0.78, -5.5), mat_plaster, nest)
 
-	# Rugs / room cues
-	_box(Vector3(1.1, 0.02, 1.4), Vector3(-10.45, 0.06, -5.7), mat_rug, nest, false) # living rug
-	_box(Vector3(0.7, 0.02, 0.5), Vector3(-8.9, 0.06, -4.8), mat_rug, nest, false) # bedroom rug
+	_box(Vector3(1.1, 0.02, 1.4), Vector3(-10.45, 0.06, -5.7), mat_rug, nest, false)
+	_box(Vector3(0.7, 0.02, 0.5), Vector3(-8.9, 0.06, -4.8), mat_rug, nest, false)
 
 	_add_arched_entrance(HOLE_POS, nest)
 	_build_nest_furnishings(nest)
@@ -368,8 +368,8 @@ func _build_nest_mirror(nest: Node) -> void:
 	nest.add_child(fill)
 
 
-## Architectural arched doorway. Visual CSG arch + collision that leaves a clear walk corridor.
-## Clear opening ~0.70 W × ~0.70 H (fits rat capsule). Tunnel along +X into kitchen.
+## Architectural arched doorway spanning nest east face → kitchen.
+## Clear opening ~0.70 W × ~0.70 H. Longer tunnel so nest/house read as one opening.
 func _add_arched_entrance(origin: Vector3, parent: Node) -> void:
 	var g := Node3D.new()
 	g.name = "ArchedHole"
@@ -377,13 +377,12 @@ func _add_arched_entrance(origin: Vector3, parent: Node) -> void:
 	parent.add_child(g)
 
 	var arch_r := 0.35
-	var open_h := 0.36 ## shaft under spring line
+	var open_h := 0.36
 	var open_w := arch_r * 2.0 ## 0.70
 	var wall_h := 0.92
-	var wall_w := 1.15
-	var depth := 0.5
+	var wall_w := 1.2
+	var depth := 0.85 ## spans nest wall → house wall → kitchen lip
 
-	# Visual only — never enable CSG collision (it was blocking the passage)
 	var surround := CSGCombiner3D.new()
 	surround.use_collision = false
 	var plaster_slab := CSGBox3D.new()
@@ -396,7 +395,7 @@ func _add_arched_entrance(origin: Vector3, parent: Node) -> void:
 	var frame := CSGCombiner3D.new()
 	frame.use_collision = false
 	var wood_slab := CSGBox3D.new()
-	wood_slab.size = Vector3(depth * 0.85, wall_h - 0.1, wall_w - 0.14)
+	wood_slab.size = Vector3(depth * 0.9, wall_h - 0.1, wall_w - 0.14)
 	wood_slab.material = mat_beam
 	frame.add_child(wood_slab)
 	_csg_arch_void(
@@ -409,50 +408,46 @@ func _add_arched_entrance(origin: Vector3, parent: Node) -> void:
 	)
 	g.add_child(frame)
 
+	# Continuous tunnel floor (nest → kitchen)
 	var tun_floor := MeshInstance3D.new()
 	tun_floor.mesh = BoxMesh.new()
-	(tun_floor.mesh as BoxMesh).size = Vector3(depth + 0.1, 0.03, open_w + 0.06)
+	(tun_floor.mesh as BoxMesh).size = Vector3(depth + 0.2, 0.035, open_w + 0.1)
 	tun_floor.material_override = mat_oak
 	tun_floor.position = Vector3(0, -wall_h * 0.5 + 0.02, 0)
 	g.add_child(tun_floor)
 
 	var step := MeshInstance3D.new()
 	step.mesh = BoxMesh.new()
-	(step.mesh as BoxMesh).size = Vector3(0.16, 0.03, open_w + 0.08)
-	step.material_override = mat_oak
-	step.position = Vector3(depth * 0.5 + 0.05, -wall_h * 0.5 + 0.03, 0)
+	(step.mesh as BoxMesh).size = Vector3(0.2, 0.03, open_w + 0.12)
+	step.material_override = mat_tile
+	step.position = Vector3(depth * 0.5 + 0.08, -wall_h * 0.5 + 0.03, 0)
 	g.add_child(step)
 
 	var lip := MeshInstance3D.new()
 	lip.mesh = BoxMesh.new()
-	(lip.mesh as BoxMesh).size = Vector3(0.05, 0.04, open_w + 0.1)
+	(lip.mesh as BoxMesh).size = Vector3(0.08, 0.04, open_w + 0.12)
 	lip.material_override = mat_beam
 	lip.position = Vector3(-depth * 0.5 - 0.02, -wall_h * 0.5 + 0.04, 0)
 	g.add_child(lip)
 
 	var arch_light := OmniLight3D.new()
 	arch_light.light_color = Color(1.0, 0.95, 0.88)
-	arch_light.light_energy = 0.55
-	arch_light.omni_range = 1.6
+	arch_light.light_energy = 0.6
+	arch_light.omni_range = 2.0
 	arch_light.position = Vector3(0.05, 0.05, 0)
 	g.add_child(arch_light)
 
-	# --- Walk corridor collision ONLY outside the opening ---
-	# Clear zone: |z-oz| < open_w/2 - margin, y from 0..0.72 — nothing solid here.
 	var ox := origin.x
 	var oy := origin.y
 	var oz := origin.z
-	var clear_half := open_w * 0.5 - 0.02 ## ~0.33; player radius 0.09 → fits
+	var clear_half := open_w * 0.5 - 0.02
 	var jamb_thick := 0.18
-	var jamb_z := clear_half + jamb_thick * 0.5 + 0.02 ## centers outside clear zone
-	var col_h := open_h + arch_r * 0.55 ## ~0.55 tall jambs
+	var jamb_z := clear_half + jamb_thick * 0.5 + 0.02
+	var col_h := open_h + arch_r * 0.55
 	var col_y := oy - wall_h * 0.5 + col_h * 0.5 + 0.02
-	# Left / right jambs (do NOT span into the clear corridor)
-	_collision_only(Vector3(depth + 0.08, col_h, jamb_thick), Vector3(ox, col_y, oz - jamb_z), parent)
-	_collision_only(Vector3(depth + 0.08, col_h, jamb_thick), Vector3(ox, col_y, oz + jamb_z), parent)
-	# Lintel well above rat head (player capsule top ~0.55)
-	_collision_only(Vector3(depth + 0.08, 0.14, wall_w * 0.95), Vector3(ox, oy + 0.38, oz), parent)
-	# No sill / floor / arch-segment colliders in the walk path
+	_collision_only(Vector3(depth + 0.1, col_h, jamb_thick), Vector3(ox, col_y, oz - jamb_z), parent)
+	_collision_only(Vector3(depth + 0.1, col_h, jamb_thick), Vector3(ox, col_y, oz + jamb_z), parent)
+	_collision_only(Vector3(depth + 0.1, 0.14, wall_w * 0.95), Vector3(ox, oy + 0.38, oz), parent)
 
 	hole_positions.clear()
 	hole_positions.append(origin)
@@ -713,7 +708,7 @@ func _on_carry_done() -> void:
 	_release_capture_and_restore("손이 잡았다!")
 
 
-## Drop / escape / life-loss: always clear capture and restore move + mouse look.
+## Drop / escape: always clear capture and restore move + mouse look (no lives).
 func _release_capture_and_restore(hurt_reason: String = "손이 잡았다!") -> void:
 	_capture_timer = 0.0
 	if player == null:
@@ -724,7 +719,7 @@ func _release_capture_and_restore(hurt_reason: String = "손이 잡았다!") -> 
 	if _grab_pending_hurt:
 		_grab_pending_hurt = false
 		_hurt(hurt_reason if hurt_reason != "" else "손이 잡았다!")
-	if state == State.PLAYING and lives > 0:
+	if state == State.PLAYING:
 		player.global_position = PLAYER_SPAWN
 		player.rotation = Vector3(0, deg_to_rad(90), 0)
 		player.set_playing(true)
@@ -732,6 +727,7 @@ func _release_capture_and_restore(hurt_reason: String = "손이 잡았다!") -> 
 		_update_pistol_context()
 
 
+## No lives — grab/trap only drops dish, knocks back, resets combo. Play continues.
 func _hurt(reason: String) -> void:
 	if state != State.PLAYING:
 		return
@@ -740,30 +736,22 @@ func _hurt(reason: String) -> void:
 	if carried_dish and carried_dish.has_method("set_carried"):
 		carried_dish.set_carried(false, null)
 		carried_dish = null
-	# Life loss mid-carry must free the player
 	if player and player.captured:
 		player.end_capture(true)
 		_capture_timer = 0.0
-	lives -= 1
 	combo = 0
-	ui.set_lives(lives)
 	ui.toast(reason)
 	if player and not player.captured:
 		player.hurt_knockback()
-	if lives <= 0:
-		_game_over()
-	elif player and state == State.PLAYING:
-		# Ensure control returns even if capture ended mid-hurt
+	if player and state == State.PLAYING:
 		player.set_playing(true)
 
 
 func _start_game() -> void:
 	score = 0
-	lives = 3
 	combo = 0
 	carried_dish = null
 	ui.set_score(0)
-	ui.set_lives(3)
 	ui.show_playing()
 	ui.alert("E 집기 · 구멍→둥지 싱크 · 클릭 세척 · Space 점프")
 	state = State.PLAYING
@@ -790,17 +778,6 @@ func _start_game() -> void:
 		if human.has_method("_reset_pose"):
 			human._reset_pose()
 	_seed_dishes(9)
-
-
-func _game_over() -> void:
-	state = State.OVER
-	_capture_timer = 0.0
-	_grab_pending_hurt = false
-	if player:
-		if player.captured:
-			player.end_capture(false)
-		player.set_playing(false)
-	ui.show_game_over(score, FLAVORS[randi() % FLAVORS.size()])
 
 
 func _dishes_at_sink() -> int:
