@@ -11,6 +11,8 @@ const SPEED := 1.05
 const SPRINT_SPEED := 1.85
 const ACCEL := 10.0
 const FRICTION := 12.0
+const JUMP_VELOCITY := 3.6
+const GRAVITY := 16.0
 const MOUSE_SENS := 0.0035
 const PITCH_MIN := -1.22173
 const PITCH_MAX := 1.22173
@@ -18,7 +20,6 @@ const PLAYER_H := 0.36
 const STAMINA_MAX := 100.0
 const STAMINA_DRAIN := 32.0
 const STAMINA_REGEN := 22.0
-## Visual layer for rat body (hidden from FP cam, visible in mirrors).
 const RAT_LAYER := 2
 
 @onready var camera: Camera3D = $Camera3D
@@ -37,10 +38,11 @@ var stamina := STAMINA_MAX
 var _was_armed := false
 var _yaw := 0.0
 var _pitch := 0.0
-## Grabbed by human — forced follow of carry point.
 var captured := false
 var _carry_anchor: Node3D = null
 var rat_body: Node3D
+var _vert_vel := 0.0
+var _airborne := false
 
 func _ready() -> void:
 	add_to_group("player")
@@ -50,13 +52,31 @@ func _ready() -> void:
 	_pitch = 0.0
 	_ensure_action("interact", KEY_E)
 	_ensure_action("sprint", KEY_SHIFT)
+	_ensure_action("jump", KEY_SPACE)
+	# Shoot is mouse-only (Space is jump) — strip Space from shoot if present
+	_ensure_shoot_mouse_only()
 	if camera:
 		camera.current = true
-		# Hide own body in FP view (layer 2)
 		camera.cull_mask = camera.cull_mask & ~(1 << (RAT_LAYER - 1))
 	if gun:
 		gun.visible = false
 	_build_rat_body()
+
+
+func _ensure_shoot_mouse_only() -> void:
+	if not InputMap.has_action("shoot"):
+		InputMap.add_action("shoot")
+	for ev in InputMap.action_get_events("shoot"):
+		if ev is InputEventKey:
+			InputMap.action_erase_event("shoot", ev)
+	var has_mouse := false
+	for ev2 in InputMap.action_get_events("shoot"):
+		if ev2 is InputEventMouseButton and (ev2 as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			has_mouse = true
+	if not has_mouse:
+		var mb := InputEventMouseButton.new()
+		mb.button_index = MOUSE_BUTTON_LEFT
+		InputMap.action_add_event("shoot", mb)
 
 
 func _build_rat_body() -> void:
@@ -66,7 +86,6 @@ func _build_rat_body() -> void:
 	var fur := StandardMaterial3D.new()
 	fur.albedo_color = Color(0.95, 0.94, 0.92)
 	fur.roughness = 0.7
-	# Body behind/under camera so FP doesn't clip; mirror still sees it
 	var torso := MeshInstance3D.new()
 	torso.mesh = CapsuleMesh.new()
 	(torso.mesh as CapsuleMesh).radius = 0.07
@@ -123,12 +142,16 @@ func set_playing(active: bool) -> void:
 	can_control = active
 	captured = false
 	_carry_anchor = null
+	_airborne = false
+	_vert_vel = 0.0
 	if active:
 		mouse_freed = false
 		_yaw = rotation.y
-		_pitch = camera.rotation.x if camera else 0.0
+		_pitch = 0.0
 		if camera:
 			camera.current = true
+			camera.rotation = Vector3.ZERO
+		global_position.y = PLAYER_H
 		call_deferred("capture_mouse")
 	else:
 		mouse_freed = true
@@ -141,15 +164,30 @@ func begin_capture(anchor: Node3D) -> void:
 	captured = true
 	can_control = false
 	_carry_anchor = anchor
+	_airborne = false
+	_vert_vel = 0.0
 	mouse_freed = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	set_pistol_armed(false)
 	velocity = Vector3.ZERO
 
 
-func end_capture() -> void:
+## Always clears capture and optionally restores full control + mouse look.
+func end_capture(restore_control: bool = true) -> void:
 	captured = false
 	_carry_anchor = null
+	_airborne = false
+	_vert_vel = 0.0
+	if restore_control:
+		can_control = true
+		mouse_freed = false
+		_yaw = rotation.y
+		_pitch = 0.0
+		if camera:
+			camera.rotation = Vector3.ZERO
+			camera.current = true
+		global_position.y = PLAYER_H
+		call_deferred("capture_mouse")
 	capture_finished.emit()
 
 
@@ -200,6 +238,10 @@ func _input(event: InputEvent) -> void:
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 		get_viewport().set_input_as_handled()
 		return
+	if event.is_action_pressed("jump"):
+		_try_jump()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
@@ -209,13 +251,16 @@ func _input(event: InputEvent) -> void:
 				try_shoot()
 			get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed("shoot") and not (event is InputEventMouseButton):
-		try_shoot()
-		get_viewport().set_input_as_handled()
-		return
 	if event.is_action_pressed("interact"):
 		interact.emit()
 		get_viewport().set_input_as_handled()
+
+
+func _try_jump() -> void:
+	if captured or not can_control or _airborne:
+		return
+	_airborne = true
+	_vert_vel = JUMP_VELOCITY
 
 
 func try_shoot() -> void:
@@ -227,7 +272,6 @@ func try_shoot() -> void:
 	recoil = 1.0
 	AudioFx.shoot()
 	shot.emit()
-	# Hitscan wash for sink dishes (reliable vs small targets)
 	_hitscan_dishes()
 	var blast_scene: PackedScene = preload("res://scenes/blast.tscn")
 	var blast: Node3D = blast_scene.instantiate()
@@ -274,7 +318,6 @@ func hurt_knockback() -> void:
 func _process(_delta: float) -> void:
 	if captured and _carry_anchor and is_instance_valid(_carry_anchor):
 		global_position = _carry_anchor.global_position + Vector3(0, -0.15, 0)
-		look_at(_carry_anchor.global_position + Vector3(0, -1, 0), Vector3.UP)
 		return
 	if can_control and not mouse_freed:
 		if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
@@ -291,16 +334,30 @@ func _physics_process(delta: float) -> void:
 		gun.position = Vector3(0.22, -0.16, -0.34)
 		gun.rotation_degrees = Vector3(-2.0 - recoil * 10.0, 6.0, 8.0)
 		gun.position.z += recoil * 0.07
-	if captured or not can_control:
+
+	if captured:
+		return
+	if not can_control:
 		return
 
-	if pistol_armed and Input.is_action_pressed("shoot"):
+	# Jump / gravity (Space). Click shoots separately.
+	if _airborne:
+		_vert_vel -= GRAVITY * delta
+		global_position.y += _vert_vel * delta
+		if global_position.y <= PLAYER_H:
+			global_position.y = PLAYER_H
+			_vert_vel = 0.0
+			_airborne = false
+	else:
+		global_position.y = PLAYER_H
+
+	if pistol_armed and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		try_shoot()
 
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var wish := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
 	var moving := wish.length() > 0.01
-	var wants_sprint := Input.is_action_pressed("sprint") and moving and stamina > 1.0
+	var wants_sprint := Input.is_action_pressed("sprint") and moving and stamina > 1.0 and not _airborne
 	if wants_sprint:
 		stamina = maxf(0.0, stamina - STAMINA_DRAIN * delta)
 		if stamina <= 0.0:
@@ -313,22 +370,25 @@ func _physics_process(delta: float) -> void:
 	var horiz := Vector3(velocity.x, 0.0, velocity.z)
 	if moving:
 		horiz = horiz.move_toward(wish * speed, ACCEL * delta)
-		bob_phase += delta * (9.0 + horiz.length() * (1.35 if wants_sprint else 1.0))
-		camera.position.y = sin(bob_phase) * (0.018 if wants_sprint else 0.012)
+		bob_phase += delta * (9.0 + horiz.length())
+		if not _airborne:
+			camera.position.y = sin(bob_phase) * (0.018 if wants_sprint else 0.012)
 		if gun and pistol_armed:
 			gun.position.x = 0.22 + cos(bob_phase * 0.5) * 0.006
 		foot_t -= delta
-		if foot_t <= 0.0:
+		if foot_t <= 0.0 and not _airborne:
 			AudioFx.foot()
 			foot_t = 0.26 if wants_sprint else 0.34
 	else:
 		horiz = horiz.move_toward(Vector3.ZERO, FRICTION * delta)
-		camera.position.y = move_toward(camera.position.y, 0.0, delta * 0.2)
+		if not _airborne:
+			camera.position.y = move_toward(camera.position.y, 0.0, delta * 0.2)
 	velocity.x = horiz.x
 	velocity.z = horiz.z
 	velocity.y = 0.0
 	move_and_slide()
-	global_position.y = PLAYER_H
+	if not _airborne:
+		global_position.y = PLAYER_H
 	rotation.y = _yaw
 	if invuln > 1.1:
 		camera.fov = lerpf(camera.fov, 82.0, 1.0 - exp(-8.0 * delta))

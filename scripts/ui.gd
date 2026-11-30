@@ -161,9 +161,9 @@ func set_stamina(value: float, maximum: float) -> void:
 func set_wash_hint(active: bool) -> void:
 	wash_hint.visible = active
 	if active:
-		controls_hint.text = "E 상호작용 · Shift 질주 · 클릭/Space 권총 세척"
+		controls_hint.text = "클릭 세척 · Space 점프 · Shift 질주 · E 상호작용"
 	else:
-		controls_hint.text = "E 상호작용 · Shift 질주 · 권총은 싱크대 세척 중에만"
+		controls_hint.text = "E 집기 · 구멍→둥지 싱크 배치 · Space 점프 · 권총은 싱크에서만"
 
 
 func _process(delta: float) -> void:

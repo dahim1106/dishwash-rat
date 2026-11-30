@@ -1,5 +1,5 @@
 extends Node3D
-## 설거'쥐' — human house explore → carry dishes to sink → pistol-wash.
+## 설거'쥐' — gather in human house → through hole → nest kitchen sink → pistol-wash.
 ## Tiny nest in SW corner · ONE passable hole · photoreal PBR.
 
 enum State { START, PLAYING, OVER }
@@ -7,10 +7,15 @@ enum State { START, PLAYING, OVER }
 const FLAVORS := ["치즈 덫이 딱!", "인간의 큰 손이…", "끈끈이에 발 묶임", "설거지하다 들켰다"]
 ## Spawn in nest bedroom (annex west of human kitchen)
 const PLAYER_SPAWN := Vector3(-10.3, 0.36, -5.0)
-const SINK_POS := Vector3(-3.2, 0.0, -4.2)
-const SINK_RADIUS := 1.55
+## Wash station = nest kitchen sink (NOT the human kitchen sink)
+const WASH_SINK_POS := Vector3(-8.7, 0.0, -6.75)
+const WASH_SINK_RADIUS := 0.95
+const WASH_DROP_Y := 0.40
+## Decorative human kitchen sink (props only)
+const HUMAN_SINK_POS := Vector3(-3.2, 0.0, -4.2)
 const HOLE_POS := Vector3(-8.0, 0.42, -5.2) ## arched doorway nest ↔ human kitchen
 const NEST_MIRROR_POS := Vector3(-10.85, 0.45, -5.0)
+const CAPTURE_MAX_SEC := 3.5
 
 @onready var world: Node3D = $World
 @onready var ui: CanvasLayer = $UI
@@ -37,8 +42,9 @@ var mat_steel: StandardMaterial3D
 var mirror_viewport: SubViewport
 var mirror_cam: Camera3D
 var _grab_pending_hurt := false
+var _capture_timer := 0.0
 
-## Scatter zones (room centers / extents) for dish spawns — away from sink
+## Scatter zones (room centers / extents) for dish spawns — away from wash sink
 var dish_zones: Array[Dictionary] = []
 
 func _ready() -> void:
@@ -200,27 +206,15 @@ func _build_human_house() -> void:
 	for i in range(-3, 4):
 		_box(Vector3(0.16, 0.18, 11.5), Vector3(i * 2.2, 2.7, 0), mat_beam, null, false)
 
-	# Kitchen sink (wash station)
-	_box(Vector3(2.4, 0.9, 1.1), Vector3(SINK_POS.x, 0.45, SINK_POS.z), mat_steel)
-	_box(Vector3(2.5, 0.06, 1.15), Vector3(SINK_POS.x, 0.93, SINK_POS.z), mat_tile)
+	# Human kitchen sink (decorative only — wash station is nest kitchen)
+	_box(Vector3(2.4, 0.9, 1.1), Vector3(HUMAN_SINK_POS.x, 0.45, HUMAN_SINK_POS.z), mat_steel)
+	_box(Vector3(2.5, 0.06, 1.15), Vector3(HUMAN_SINK_POS.x, 0.93, HUMAN_SINK_POS.z), mat_tile)
 	var basin := MeshInstance3D.new()
 	basin.mesh = BoxMesh.new()
 	(basin.mesh as BoxMesh).size = Vector3(1.1, 0.25, 0.7)
 	basin.material_override = mat_steel
-	basin.position = Vector3(SINK_POS.x, 0.85, SINK_POS.z + 0.05)
+	basin.position = Vector3(HUMAN_SINK_POS.x, 0.85, HUMAN_SINK_POS.z + 0.05)
 	world.add_child(basin)
-	# Sink zone marker ring (subtle)
-	var zone := MeshInstance3D.new()
-	zone.mesh = TorusMesh.new()
-	(zone.mesh as TorusMesh).inner_radius = SINK_RADIUS - 0.05
-	(zone.mesh as TorusMesh).outer_radius = SINK_RADIUS
-	var zm := StandardMaterial3D.new()
-	zm.albedo_color = Color(0.3, 0.7, 0.9, 0.25)
-	zm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	zone.material_override = zm
-	zone.rotation.x = PI * 0.5
-	zone.position = Vector3(SINK_POS.x, 0.04, SINK_POS.z)
-	world.add_child(zone)
 
 	# Furniture
 	_box(Vector3(2.0, 0.75, 0.8), Vector3(3.5, 0.4, -4.5), mat_beam) # living sofa table
@@ -285,6 +279,7 @@ func _build_tiny_nest() -> void:
 
 
 ## Rat-scale kitchenette in nest Kitchen room + bedroom cushion.
+## Nest kitchen sink IS the wash station (E place · click shoot-wash).
 func _build_nest_furnishings(nest: Node) -> void:
 	# Kitchen counter along south wall of nest kitchen
 	_box(Vector3(1.0, 0.28, 0.32), Vector3(-8.85, 0.16, -6.75), mat_beam, nest)
@@ -293,7 +288,7 @@ func _build_nest_furnishings(nest: Node) -> void:
 	basin.mesh = BoxMesh.new()
 	(basin.mesh as BoxMesh).size = Vector3(0.28, 0.07, 0.2)
 	basin.material_override = mat_steel
-	basin.position = Vector3(-8.7, 0.35, -6.75)
+	basin.position = Vector3(WASH_SINK_POS.x, 0.35, WASH_SINK_POS.z)
 	nest.add_child(basin)
 	var water := StandardMaterial3D.new()
 	water.albedo_color = Color(0.45, 0.65, 0.75, 0.55)
@@ -302,11 +297,27 @@ func _build_nest_furnishings(nest: Node) -> void:
 	basin_in.mesh = BoxMesh.new()
 	(basin_in.mesh as BoxMesh).size = Vector3(0.22, 0.04, 0.14)
 	basin_in.material_override = water
-	basin_in.position = Vector3(-8.7, 0.36, -6.75)
+	basin_in.position = Vector3(WASH_SINK_POS.x, 0.36, WASH_SINK_POS.z)
 	nest.add_child(basin_in)
 	_box(Vector3(0.03, 0.14, 0.03), Vector3(-8.58, 0.42, -6.82), mat_steel, nest, false)
 	_box(Vector3(0.1, 0.03, 0.03), Vector3(-8.64, 0.48, -6.82), mat_steel, nest, false)
 	_box(Vector3(0.1, 0.025, 0.07), Vector3(-9.05, 0.33, -6.75), mat_tile, nest, false)
+	# Wash-station zone ring (readable cue after coming through the hole)
+	var zone := MeshInstance3D.new()
+	zone.name = "WashZone"
+	zone.mesh = TorusMesh.new()
+	(zone.mesh as TorusMesh).inner_radius = WASH_SINK_RADIUS - 0.08
+	(zone.mesh as TorusMesh).outer_radius = WASH_SINK_RADIUS
+	var zm := StandardMaterial3D.new()
+	zm.albedo_color = Color(0.25, 0.75, 0.95, 0.4)
+	zm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	zm.emission_enabled = true
+	zm.emission = Color(0.15, 0.45, 0.6)
+	zm.emission_energy_multiplier = 0.6
+	zone.material_override = zm
+	zone.rotation.x = PI * 0.5
+	zone.position = Vector3(WASH_SINK_POS.x, 0.05, WASH_SINK_POS.z)
+	nest.add_child(zone)
 	# Living: tiny sofa
 	_box(Vector3(0.7, 0.18, 0.35), Vector3(-10.5, 0.12, -6.5), mat_beam, nest)
 	_box(Vector3(0.7, 0.22, 0.08), Vector3(-10.5, 0.25, -6.65), mat_rug, nest, false)
@@ -579,13 +590,13 @@ func _spawn_dish_scattered() -> void:
 	if dish_zones.is_empty():
 		return
 	var zone: Dictionary = dish_zones[randi() % dish_zones.size()]
-	# Avoid sink neighborhood
+	# Avoid nest wash-sink neighborhood
 	var pos := Vector3(
 		randf_range(zone["x0"], zone["x1"]),
 		0.35,
 		randf_range(zone["z0"], zone["z1"])
 	)
-	if pos.distance_to(SINK_POS) < SINK_RADIUS + 0.6:
+	if pos.distance_to(WASH_SINK_POS) < WASH_SINK_RADIUS + 0.6:
 		pos.x += 2.0
 	var dish := Area3D.new()
 	dish.set_script(preload("res://scripts/dish.gd"))
@@ -620,18 +631,18 @@ func _try_pickup_nearest() -> void:
 		if best.has_method("set_carried"):
 			best.set_carried(true, player)
 		ui.toast("그릇 획득")
-		ui.alert("싱크대로 운반 · E로 내려놓기")
+		ui.alert("구멍 지나 둥지 싱크 · E 배치")
 
 
 func _try_drop_at_sink() -> void:
 	if carried_dish == null:
 		return
-	var near_sink := player.global_position.distance_to(SINK_POS) <= SINK_RADIUS + 0.4
+	var near_sink := player.global_position.distance_to(WASH_SINK_POS) <= WASH_SINK_RADIUS + 0.35
 	if not near_sink:
-		ui.toast("싱크대 근처에서 내려놓기")
+		ui.toast("둥지 주방 싱크 근처에서 내려놓기")
 		return
-	# Drop on/near countertop so hitscan from rat height can reach
-	var drop := SINK_POS + Vector3(randf_range(-0.35, 0.35), 1.02, randf_range(-0.2, 0.2))
+	# Drop on nest countertop — rat-height hitscan must reach
+	var drop := WASH_SINK_POS + Vector3(randf_range(-0.12, 0.12), WASH_DROP_Y, randf_range(-0.08, 0.08))
 	if carried_dish.has_method("set_carried"):
 		carried_dish.set_carried(false, null)
 	if carried_dish.has_method("place_at_sink"):
@@ -639,8 +650,8 @@ func _try_drop_at_sink() -> void:
 	else:
 		carried_dish.global_position = drop
 		carried_dish.set("at_sink", true)
-	ui.toast("싱크대 배치 — 권총 꺼내 세척!")
-	ui.alert("싱크대에서만 권총 · 클릭/Space 사격")
+	ui.toast("둥지 싱크 배치 — 클릭으로 세척!")
+	ui.alert("권총 장착 · 클릭 사격 · Space 점프")
 	carried_dish = null
 	_update_pistol_context()
 
@@ -704,19 +715,32 @@ func _on_grab() -> void:
 	var anchor: Node3D = human.get_carry_anchor() if human.has_method("get_carry_anchor") else human
 	player.begin_capture(anchor)
 	_grab_pending_hurt = true
+	_capture_timer = CAPTURE_MAX_SEC
 	ui.toast("잡혔다!")
 	ui.alert("인간이 쥐를 들어올린다…")
 
 
 func _on_carry_done() -> void:
-	if player and player.captured:
-		player.end_capture()
+	_release_capture_and_restore("손이 잡았다!")
+
+
+## Drop / escape / life-loss: always clear capture and restore move + mouse look.
+func _release_capture_and_restore(hurt_reason: String = "손이 잡았다!") -> void:
+	_capture_timer = 0.0
+	if player == null:
+		return
+	var was_captured := player.captured or not player.can_control
+	if was_captured:
+		player.end_capture(true)
 	if _grab_pending_hurt:
 		_grab_pending_hurt = false
-		_hurt("손이 잡았다!")
-	if player and state == State.PLAYING and lives > 0:
+		_hurt(hurt_reason if hurt_reason != "" else "손이 잡았다!")
+	if state == State.PLAYING and lives > 0:
 		player.global_position = PLAYER_SPAWN
+		player.rotation = Vector3(0, deg_to_rad(90), 0)
 		player.set_playing(true)
+		player.set_pistol_armed(false)
+		_update_pistol_context()
 
 
 func _hurt(reason: String) -> void:
@@ -727,6 +751,10 @@ func _hurt(reason: String) -> void:
 	if carried_dish and carried_dish.has_method("set_carried"):
 		carried_dish.set_carried(false, null)
 		carried_dish = null
+	# Life loss mid-carry must free the player
+	if player and player.captured:
+		player.end_capture(true)
+		_capture_timer = 0.0
 	lives -= 1
 	combo = 0
 	ui.set_lives(lives)
@@ -735,6 +763,9 @@ func _hurt(reason: String) -> void:
 		player.hurt_knockback()
 	if lives <= 0:
 		_game_over()
+	elif player and state == State.PLAYING:
+		# Ensure control returns even if capture ended mid-hurt
+		player.set_playing(true)
 
 
 func _start_game() -> void:
@@ -745,16 +776,17 @@ func _start_game() -> void:
 	ui.set_score(0)
 	ui.set_lives(3)
 	ui.show_playing()
-	ui.alert("E 집기 · 싱크대에 놓고 · 권총 세척 · Shift 질주")
+	ui.alert("E 집기 · 구멍→둥지 싱크 · 클릭 세척 · Space 점프")
 	state = State.PLAYING
 	for c in dishes_root.get_children():
 		c.queue_free()
 	for c in traps_root.get_children():
 		c.queue_free()
 	_grab_pending_hurt = false
+	_capture_timer = 0.0
 	if player:
 		if player.captured:
-			player.end_capture()
+			player.end_capture(true)
 		player.global_position = PLAYER_SPAWN
 		player.rotation = Vector3(0, deg_to_rad(90), 0) # face toward hole / house
 		if player.camera:
@@ -773,7 +805,11 @@ func _start_game() -> void:
 
 func _game_over() -> void:
 	state = State.OVER
+	_capture_timer = 0.0
+	_grab_pending_hurt = false
 	if player:
+		if player.captured:
+			player.end_capture(false)
 		player.set_playing(false)
 	ui.show_game_over(score, FLAVORS[randi() % FLAVORS.size()])
 
@@ -791,7 +827,12 @@ func _dishes_at_sink() -> int:
 func _update_pistol_context() -> void:
 	if player == null or state != State.PLAYING:
 		return
-	var near_sink := player.global_position.distance_to(SINK_POS) <= SINK_RADIUS + 0.55
+	if player.captured:
+		if player.has_method("set_pistol_armed"):
+			player.set_pistol_armed(false)
+		ui.set_wash_hint(false)
+		return
+	var near_sink := player.global_position.distance_to(WASH_SINK_POS) <= WASH_SINK_RADIUS + 0.4
 	var wash_active := near_sink and _dishes_at_sink() > 0
 	if player.has_method("set_pistol_armed"):
 		player.set_pistol_armed(wash_active)
@@ -827,6 +868,12 @@ func _process(delta: float) -> void:
 		player.rotation.y = deg_to_rad(90) + sin(t * 0.3) * 0.05
 	if state != State.PLAYING:
 		return
+	# Failsafe: never leave the rat stuck after grab/carry
+	if player and player.captured:
+		_capture_timer -= delta
+		var human_carrying := human != null and int(human.get("mode")) == 6 ## HumanNPC.Mode.CARRY
+		if _capture_timer <= 0.0 or (not human_carrying and _capture_timer < CAPTURE_MAX_SEC - 0.3):
+			_release_capture_and_restore()
 	if Input.is_action_just_pressed("toggle_mute"):
 		AudioFx.toggle_mute()
 	var unlocked := Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED
