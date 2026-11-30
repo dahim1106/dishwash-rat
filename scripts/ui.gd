@@ -68,20 +68,36 @@ func _style_cta(btn: Button) -> void:
 
 func show_start() -> void:
 	start_panel.visible = true
+	start_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	hud.visible = false
 	game_over.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func show_playing() -> void:
 	start_panel.visible = false
+	# Start overlay must not keep focus or eat clicks after PLAY.
+	start_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if get_viewport():
+		get_viewport().gui_release_focus()
 	hud.visible = true
 	game_over.visible = false
 	lock_hint.visible = false
+	_ignore_mouse_recursive(hud)
+
+
+func _ignore_mouse_recursive(node: Node) -> void:
+	if node is Control:
+		(node as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child in node.get_children():
+		_ignore_mouse_recursive(child)
 
 
 func show_game_over(score: int, text: String) -> void:
 	hud.visible = false
 	game_over.visible = true
+	game_over.mouse_filter = Control.MOUSE_FILTER_STOP
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	final_score.text = "SCORE  %d" % score
 	flavor.text = text
 

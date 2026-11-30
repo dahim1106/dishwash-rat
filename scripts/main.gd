@@ -556,8 +556,11 @@ func _start_game() -> void:
 	if player:
 		player.global_position = PLAYER_SPAWN
 		player.rotation = Vector3(0, deg_to_rad(90), 0) # face toward hole / house
+		if player.camera:
+			player.camera.current = true
+			player.camera.rotation.x = 0.0
 		player.stamina = player.STAMINA_MAX
-		player.set_playing(true)
+		player.set_playing(true) # deferred mouse capture inside
 		player.set_pistol_armed(false)
 	if human:
 		human.global_position = Vector3(2.0, 0, -2.0)

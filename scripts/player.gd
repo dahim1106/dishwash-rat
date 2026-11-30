@@ -36,6 +36,8 @@ func _ready() -> void:
 	position.y = PLAYER_H
 	_ensure_action("interact", KEY_E)
 	_ensure_action("sprint", KEY_SHIFT)
+	if camera:
+		camera.current = true
 	if gun:
 		gun.visible = false
 
@@ -57,11 +59,30 @@ func _ensure_action(action: String, keycode: Key) -> void:
 func set_playing(active: bool) -> void:
 	can_control = active
 	if active:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		if camera:
+			camera.current = true
+		# Capture AFTER the Play button click finishes — same-frame capture often fails in editor/F5.
+		call_deferred("_capture_mouse")
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		velocity = Vector3.ZERO
 		set_pistol_armed(false)
+
+
+func _capture_mouse() -> void:
+	if not can_control:
+		return
+	var vp := get_viewport()
+	if vp:
+		vp.gui_release_focus()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	# Second pass next idle: some hosts (editor game view) need an extra frame.
+	call_deferred("_ensure_captured")
+
+
+func _ensure_captured() -> void:
+	if can_control and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func set_pistol_armed(armed: bool) -> void:
@@ -75,24 +96,44 @@ func set_pistol_armed(armed: bool) -> void:
 	_was_armed = armed
 
 
-func _unhandled_input(event: InputEvent) -> void:
+## Use _input (not _unhandled_input) so HUD Controls cannot swallow mouse motion.
+func _input(event: InputEvent) -> void:
 	if not can_control:
 		return
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		rotate_y(-event.relative.x * MOUSE_SENS)
-		camera.rotate_x(-event.relative.y * MOUSE_SENS)
-		camera.rotation.x = clampf(camera.rotation.x, deg_to_rad(-70.0), deg_to_rad(70.0))
+
+	if event is InputEventMouseMotion:
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			var motion := event as InputEventMouseMotion
+			rotate_y(-motion.relative.x * MOUSE_SENS)
+			camera.rotate_x(-motion.relative.y * MOUSE_SENS)
+			camera.rotation.x = clampf(camera.rotation.x, deg_to_rad(-70.0), deg_to_rad(70.0))
+			get_viewport().set_input_as_handled()
+		return
+
 	if event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		else:
-			try_shoot()
+		get_viewport().set_input_as_handled()
+		return
+
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+				_capture_mouse()
+				get_viewport().set_input_as_handled()
+			else:
+				try_shoot()
+				get_viewport().set_input_as_handled()
+		return
+
 	if event.is_action_pressed("shoot"):
 		try_shoot()
+		get_viewport().set_input_as_handled()
+		return
+
 	if event.is_action_pressed("interact"):
 		interact.emit()
+		get_viewport().set_input_as_handled()
 
 
 func try_shoot() -> void:
