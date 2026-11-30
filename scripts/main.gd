@@ -228,92 +228,94 @@ func _build_human_house() -> void:
 		{"name": "living", "x0": 1.0, "x1": 7.0, "z0": -5.0, "z1": 1.5},
 		{"name": "bedroom", "x0": -7.0, "x1": -1.0, "z0": 3.4, "z1": 5.6},
 		{"name": "hall", "x0": -7.5, "x1": -2.5, "z0": -0.5, "z1": 2.5},
-		{"name": "kitchen_far", "x0": -7.0, "x1": -0.5, "z0": -5.8, "z1": -2.8}, # not sink
+		{"name": "kitchen_far", "x0": -5.5, "x1": -0.5, "z0": -5.5, "z1": -2.8}, # keep clear of hole
 		{"name": "bath", "x0": 0.5, "x1": 3.5, "z0": 3.4, "z1": 5.5},
 	]
 
 
-## Tiny nest cavity in SW corner of kitchen. ONE hole east into the kitchen.
+## Tiny nest cavity in SW corner of kitchen. ONE clean arched hole east into kitchen.
 func _build_tiny_nest() -> void:
 	var nest := Node3D.new()
 	nest.name = "RatNest"
 	world.add_child(nest)
 
-	# Small chamber ~1.3 × 1.15 × 0.85 against SW corner
-	_box(Vector3(1.35, 0.06, 1.2), Vector3(-7.35, 0.03, -5.3), mat_oak, nest)
-	_box(Vector3(1.35, 0.06, 1.2), Vector3(-7.35, 0.85, -5.3), mat_white_wood, nest)
-	_box(Vector3(0.08, 0.8, 1.2), Vector3(-8.0, 0.42, -5.3), mat_white_wood, nest) # against outer west
-	_box(Vector3(1.35, 0.8, 0.08), Vector3(-7.35, 0.42, -4.75), mat_white_wood, nest) # nest north
-	_box(Vector3(1.35, 0.8, 0.08), Vector3(-7.35, 0.42, -5.85), mat_white_wood, nest) # nest south (= against outer south)
-	# East wall of nest — leave center open for arched hole (jambs + sill only)
-	_box(Vector3(0.1, 0.8, 0.22), Vector3(-6.7, 0.42, -5.78), mat_white_wood, nest)
-	_box(Vector3(0.1, 0.8, 0.22), Vector3(-6.7, 0.42, -4.82), mat_white_wood, nest)
-	_box(Vector3(0.1, 0.1, 0.95), Vector3(-6.7, 0.08, -5.3), mat_white_wood, nest) # sill
+	# Chamber only — no east-wall clutter (the arch IS the east wall).
+	_box(Vector3(1.35, 0.06, 1.2), Vector3(-7.35, 0.03, -5.3), mat_oak, nest) # floor
+	_box(Vector3(1.35, 0.06, 1.2), Vector3(-7.35, 0.85, -5.3), mat_white_wood, nest) # ceil
+	_box(Vector3(0.08, 0.8, 1.2), Vector3(-8.0, 0.42, -5.3), mat_white_wood, nest) # west
+	_box(Vector3(1.35, 0.8, 0.08), Vector3(-7.35, 0.42, -4.75), mat_white_wood, nest) # north
+	_box(Vector3(1.35, 0.8, 0.08), Vector3(-7.35, 0.42, -5.85), mat_white_wood, nest) # south
+	_box(Vector3(0.35, 0.04, 0.28), Vector3(-7.55, 0.08, -5.45), mat_rug, nest, false)
 
 	_add_arched_hole(HOLE_POS, nest)
-	_box(Vector3(0.4, 0.08, 0.3), Vector3(-7.55, 0.1, -5.45), mat_rug, nest, false)
 
 	var spot := SpotLight3D.new()
 	spot.light_color = Color(1.0, 0.95, 0.88)
-	spot.light_energy = 1.8
-	spot.spot_range = 5.0
-	spot.spot_angle = 28.0
-	spot.position = Vector3(-6.1, 0.85, -5.2)
-	spot.rotation_degrees = Vector3(-12, 90, 0)
+	spot.light_energy = 1.2
+	spot.spot_range = 4.0
+	spot.spot_angle = 32.0
+	spot.position = Vector3(-7.2, 0.75, -5.2)
+	spot.rotation_degrees = Vector3(-25, 90, 0)
 	nest.add_child(spot)
 
 
-## Exactly ONE arched rat hole (archway silhouette) nest ↔ kitchen.
+## ONE arched doorway nest ↔ kitchen. Single CSG visual + invisible collision only.
 func _add_arched_hole(origin: Vector3, parent: Node) -> void:
 	var g := Node3D.new()
 	g.name = "ArchedHole"
 	g.position = origin
 	parent.add_child(g)
 
-	# CSG wall slab with rectangular body + semicircle crown subtracted → arch
+	# One wall slab with arch cutout (depth thin so it reads as a threshold, not a tunnel pile)
 	var combiner := CSGCombiner3D.new()
 	combiner.use_collision = false
 	var slab := CSGBox3D.new()
-	slab.size = Vector3(0.55, 1.0, 1.15)
-	slab.material = mat_beam
+	slab.size = Vector3(0.22, 0.92, 1.05)
+	slab.material = mat_white_wood
 	combiner.add_child(slab)
-	# Lower rectangular opening
 	var cut_rect := CSGBox3D.new()
 	cut_rect.operation = CSGShape3D.OPERATION_SUBTRACTION
-	cut_rect.size = Vector3(0.75, 0.52, 0.72)
-	cut_rect.position = Vector3(0, -0.14, 0)
+	cut_rect.size = Vector3(0.4, 0.48, 0.62)
+	cut_rect.position = Vector3(0, -0.12, 0)
 	combiner.add_child(cut_rect)
-	# Semicircular arch crown
 	var cut_cyl := CSGCylinder3D.new()
 	cut_cyl.operation = CSGShape3D.OPERATION_SUBTRACTION
-	cut_cyl.radius = 0.36
-	cut_cyl.height = 0.75
+	cut_cyl.radius = 0.31
+	cut_cyl.height = 0.4
 	cut_cyl.position = Vector3(0, 0.12, 0)
-	cut_cyl.rotation_degrees = Vector3(0, 0, 90) # axis through wall (X)
+	cut_cyl.rotation_degrees = Vector3(0, 0, 90)
 	combiner.add_child(cut_cyl)
 	g.add_child(combiner)
 
-	# Thin tunnel depth rings (visual) along +X into kitchen
-	for i in 3:
-		var ring := MeshInstance3D.new()
-		ring.mesh = TorusMesh.new()
-		(ring.mesh as TorusMesh).inner_radius = 0.34
-		(ring.mesh as TorusMesh).outer_radius = 0.40
-		ring.material_override = mat_beam
-		ring.rotation.y = PI * 0.5
-		ring.position = Vector3(0.12 + i * 0.18, 0.05, 0)
-		ring.scale = Vector3(1.0, 1.15, 1.0)
-		g.add_child(ring)
+	# Clean kitchen-side threshold plate (no overlapping beams/rings)
+	var threshold := MeshInstance3D.new()
+	threshold.mesh = BoxMesh.new()
+	(threshold.mesh as BoxMesh).size = Vector3(0.35, 0.03, 0.7)
+	threshold.material_override = mat_oak
+	threshold.position = Vector3(0.22, -0.38, 0)
+	g.add_child(threshold)
 
-	# Collision jambs / sill / arch crown (opening stays clear)
-	_box(Vector3(0.5, 0.85, 0.18), Vector3(origin.x, 0.45, origin.z - 0.48), mat_beam, parent)
-	_box(Vector3(0.5, 0.85, 0.18), Vector3(origin.x, 0.45, origin.z + 0.48), mat_beam, parent)
-	_box(Vector3(0.5, 0.12, 0.95), Vector3(origin.x, 0.08, origin.z), mat_beam, parent)
-	# Arch keystone / crown collision (above opening)
-	_box(Vector3(0.5, 0.18, 0.95), Vector3(origin.x, 0.78, origin.z), mat_beam, parent)
+	# Invisible collision only — jambs / sill / lintel; opening kept clear (~0.6 wide)
+	_collision_only(Vector3(0.22, 0.85, 0.2), Vector3(origin.x, 0.42, origin.z - 0.42), parent)
+	_collision_only(Vector3(0.22, 0.85, 0.2), Vector3(origin.x, 0.42, origin.z + 0.42), parent)
+	_collision_only(Vector3(0.22, 0.1, 0.7), Vector3(origin.x, 0.06, origin.z), parent)
+	_collision_only(Vector3(0.22, 0.16, 0.7), Vector3(origin.x, 0.78, origin.z), parent)
 
 	hole_positions.clear()
 	hole_positions.append(origin)
+
+
+func _collision_only(size: Vector3, pos: Vector3, parent: Node) -> void:
+	var body := StaticBody3D.new()
+	body.position = pos
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	col.shape = shape
+	body.add_child(col)
+	parent.add_child(body)
 
 
 func _spawn_player() -> void:
@@ -499,11 +501,22 @@ func _on_player_shot() -> void:
 		ui.alert("들켰다!")
 
 
-func _on_place_trap(kind: int, pos: Vector3) -> void:
-	# Keep traps in human house near hole mouth (kitchen side)
-	pos = Vector3(HOLE_POS.x + 1.2 + randf_range(0.0, 0.8), 0.0, HOLE_POS.z + randf_range(-0.6, 0.6))
-	if traps_root.get_child_count() > 6:
+func _on_place_trap(kind: int, _pos: Vector3) -> void:
+	# Away from the hole threshold — keep entrance readable (max 2 traps).
+	while traps_root.get_child_count() >= 2:
 		traps_root.get_child(0).queue_free()
+	# Kitchen / living floor spots, not the nest mouth
+	var spots: Array[Vector3] = [
+		Vector3(-2.5, 0, -3.0),
+		Vector3(-1.0, 0, -2.2),
+		Vector3(1.5, 0, -3.5),
+		Vector3(-4.0, 0, -1.5),
+		Vector3(0.5, 0, 0.5),
+	]
+	var pos: Vector3 = spots[randi() % spots.size()]
+	# Never on the arched threshold
+	if pos.distance_to(HOLE_POS) < 2.2:
+		pos = Vector3(-2.0, 0, -2.5)
 	var trap := Area3D.new()
 	trap.set_script(preload("res://scripts/trap.gd"))
 	traps_root.add_child(trap)

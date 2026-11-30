@@ -29,7 +29,7 @@ func setup(player_ref: Node3D, hole_positions: Array[Vector3]) -> void:
 		Vector3(-4.5, 0, 1.0),
 		Vector3(-4.0, 0, 4.0),
 		Vector3(1.5, 0, 4.2),
-		Vector3(-5.5, 0, -5.0),
+		Vector3(-4.5, 0, -3.8), # kitchen, clear of hole threshold
 	]
 	_build_body()
 	global_position = Vector3(2.0, 0, -2.0)
@@ -228,8 +228,8 @@ func _physics_process(delta: float) -> void:
 				_set_arms(0.0, 0.0)
 		Mode.PLACE:
 			spd = 1.6
-			var h2: Vector3 = holes[0] if holes.size() else Vector3(-6.55, 0, -5.2)
-			target = Vector3(h2.x + 1.4, 0, h2.z)
+			# Place traps in kitchen open floor — not jammed on the hole lip
+			target = Vector3(-2.8, 0, -3.0)
 			_set_arms(-1.1, -0.4)
 			if global_position.distance_to(target) < 0.5:
 				place_trap.emit(place_kind, target)
