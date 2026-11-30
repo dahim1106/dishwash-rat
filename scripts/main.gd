@@ -729,7 +729,7 @@ func _release_capture_and_restore(hurt_reason: String = "손이 잡았다!") -> 
 	_capture_timer = 0.0
 	if player == null:
 		return
-	var was_captured := player.captured or not player.can_control
+	var was_captured: bool = player.captured or not player.can_control
 	if was_captured:
 		player.end_capture(true)
 	if _grab_pending_hurt:
